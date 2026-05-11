@@ -1,0 +1,457 @@
+<mxfile host="app.diagrams.net" modified="2026-05-08T05:55:00.000Z" agent="BeeTeacher" version="22.1.0" type="device">
+  <diagram id="seq-bot-lesson" name="1. Прохождение урока (Telegram-бот)">
+    <mxGraphModel dx="1200" dy="800" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1169" pageHeight="1654" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="title1" value="BeeTeacher — диаграмма последовательностей (UML 2.x): прохождение урока в Telegram-боте&#xa;Соответствует цепочке: Update → handlers_new → repositories → SQLite" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=top;whiteSpace=wrap;rounded=0;fontSize=12;fontStyle=2" vertex="1" parent="1">
+          <mxGeometry x="20" y="10" width="1080" height="50" as="geometry" />
+        </mxCell>
+        <!-- Lifelines -->
+        <mxCell id="L1" value="Учащийся" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;collapsible=0;recursiveResize=0;outlineConnect=0;portConstraint=eastwest;size=40;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="1">
+          <mxGeometry x="40" y="70" width="100" height="880" as="geometry" />
+        </mxCell>
+        <mxCell id="L2" value="«Telegram»&#xa;(клиент + Bot API)" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;collapsible=0;recursiveResize=0;outlineConnect=0;portConstraint=eastwest;size=40;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="200" y="70" width="120" height="880" as="geometry" />
+        </mxCell>
+        <mxCell id="L3" value="«:BeeTeacherBot»&#xa;(aiogram, Dispatcher)" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;collapsible=0;recursiveResize=0;outlineConnect=0;portConstraint=eastwest;size=40;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="1">
+          <mxGeometry x="380" y="70" width="140" height="880" as="geometry" />
+        </mxCell>
+        <mxCell id="L4" value="«:Handlers»&#xa;(handlers_new, FSM)" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;collapsible=0;recursiveResize=0;outlineConnect=0;portConstraint=eastwest;size=40;fillColor=#e1d5e7;strokeColor=#9673a6;" vertex="1" parent="1">
+          <mxGeometry x="570" y="70" width="130" height="880" as="geometry" />
+        </mxCell>
+        <mxCell id="L5" value="«:Repositories»&#xa;(слой данных)" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;collapsible=0;recursiveResize=0;outlineConnect=0;portConstraint=eastwest;size=40;fillColor=#f5f5f5;strokeColor=#666666;" vertex="1" parent="1">
+          <mxGeometry x="740" y="70" width="130" height="880" as="geometry" />
+        </mxCell>
+        <mxCell id="L6" value="«:SQLite»&#xa;(bot_database.db)" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;collapsible=0;recursiveResize=0;outlineConnect=0;portConstraint=eastwest;size=40;fillColor=#ffe6cc;strokeColor=#d79b00;" vertex="1" parent="1">
+          <mxGeometry x="910" y="70" width="130" height="880" as="geometry" />
+        </mxCell>
+        <!-- Activation: Handlers -->
+        <mxCell id="actH1" value="" style="points=[];fillColor=#e1d5e7;strokeColor=#9673a6;html=1;" vertex="1" parent="L4">
+          <mxGeometry x="58" y="118" width="12" height="200" as="geometry" />
+        </mxCell>
+        <!-- Activation: Repositories during DB access -->
+        <mxCell id="actR1" value="" style="points=[];fillColor=#cccccc;strokeColor=#666666;html=1;" vertex="1" parent="L5">
+          <mxGeometry x="58" y="188" width="12" height="90" as="geometry" />
+        </mxCell>
+        <!-- Activation: loop handlers -->
+        <mxCell id="actH2" value="" style="points=[];fillColor=#e1d5e7;strokeColor=#9673a6;html=1;" vertex="1" parent="L4">
+          <mxGeometry x="58" y="458" width="12" height="200" as="geometry" />
+        </mxCell>
+        <!-- Activation: final save -->
+        <mxCell id="actR2" value="" style="points=[];fillColor=#cccccc;strokeColor=#666666;html=1;" vertex="1" parent="L5">
+          <mxGeometry x="58" y="718" width="12" height="70" as="geometry" />
+        </mxCell>
+        <!-- Combined fragment: loop -->
+        <mxCell id="fragLoop" value="loop [для каждого вопроса теста урока]" style="shape=umlFrame;whiteSpace=wrap;html=1;width=160;height=90;boundedLbl=1;verticalAlign=top;align=left;spacingLeft=4;fillColor=none;dashed=1;strokeColor=#666666;" vertex="1" parent="1">
+          <mxGeometry x="25" y="400" width="1020" height="280" as="geometry" />
+        </mxCell>
+        <!-- Messages: start lesson -->
+        <mxCell id="m01" value="выбор урока / ответ (inline)" style="html=1;verticalAlign=bottom;endArrow=block;endFill=1;fontSize=11;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="90" y="140" as="sourcePoint" />
+            <mxPoint x="260" y="140" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="m02" value="deliverUpdate()" style="html=1;verticalAlign=bottom;endArrow=block;endFill=1;fontSize=11;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="260" y="165" as="sourcePoint" />
+            <mxPoint x="450" y="165" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="m03" value="route / dispatch()" style="html=1;verticalAlign=bottom;endArrow=block;endFill=1;fontSize=11;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="450" y="190" as="sourcePoint" />
+            <mxPoint x="635" y="190" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="m04" value="getById(lesson), вопросы" style="html=1;verticalAlign=bottom;endArrow=block;endFill=1;fontSize=11;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="635" y="215" as="sourcePoint" />
+            <mxPoint x="805" y="215" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="m05" value="SELECT lessons, questions" style="html=1;verticalAlign=bottom;endArrow=block;endFill=1;fontSize=11;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="805" y="240" as="sourcePoint" />
+            <mxPoint x="975" y="240" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="m06" value="результат запроса" style="html=1;verticalAlign=bottom;endArrow=open;endFill=0;dashed=1;fontSize=11;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="975" y="265" as="sourcePoint" />
+            <mxPoint x="805" y="265" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="m07" value="объекты урока" style="html=1;verticalAlign=bottom;endArrow=open;endFill=0;dashed=1;fontSize=11;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="805" y="290" as="sourcePoint" />
+            <mxPoint x="635" y="290" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="m08" value="editMessage: материал + тест" style="html=1;verticalAlign=bottom;endArrow=block;endFill=1;fontSize=11;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="635" y="315" as="sourcePoint" />
+            <mxPoint x="450" y="315" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="m09" value="sendMessage / edit" style="html=1;verticalAlign=bottom;endArrow=block;endFill=1;fontSize=11;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="450" y="340" as="sourcePoint" />
+            <mxPoint x="260" y="340" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="m10" value="обновление UI чата" style="html=1;verticalAlign=bottom;endArrow=open;endFill=0;dashed=1;fontSize=11;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="260" y="365" as="sourcePoint" />
+            <mxPoint x="90" y="365" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <!-- Loop body messages -->
+        <mxCell id="m11" value="ответ на вопрос" style="html=1;verticalAlign=bottom;endArrow=block;endFill=1;fontSize=11;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="90" y="450" as="sourcePoint" />
+            <mxPoint x="260" y="450" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="m12" value="deliverUpdate()" style="html=1;verticalAlign=bottom;endArrow=block;endFill=1;fontSize=11;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="260" y="475" as="sourcePoint" />
+            <mxPoint x="450" y="475" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="m13" value="проверка ответа, FSM" style="html=1;verticalAlign=bottom;endArrow=block;endFill=1;fontSize=11;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="450" y="500" as="sourcePoint" />
+            <mxPoint x="635" y="500" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="m14" value="следующий вопрос / итог" style="html=1;verticalAlign=bottom;endArrow=block;endFill=1;fontSize=11;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="635" y="560" as="sourcePoint" />
+            <mxPoint x="450" y="560" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="m15" value="Bot API" style="html=1;verticalAlign=bottom;endArrow=block;endFill=1;fontSize=11;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="450" y="585" as="sourcePoint" />
+            <mxPoint x="260" y="585" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="m16" value="обновление UI" style="html=1;verticalAlign=bottom;endArrow=open;endFill=0;dashed=1;fontSize=11;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="260" y="610" as="sourcePoint" />
+            <mxPoint x="90" y="610" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <!-- Completion -->
+        <mxCell id="m17" value="recordLessonCompletion()" style="html=1;verticalAlign=bottom;endArrow=block;endFill=1;fontSize=11;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="635" y="720" as="sourcePoint" />
+            <mxPoint x="805" y="720" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="m18" value="INSERT results, UPDATE users (XP, streak)" style="html=1;verticalAlign=bottom;endArrow=block;endFill=1;fontSize=11;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="805" y="745" as="sourcePoint" />
+            <mxPoint x="975" y="745" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="m19" value="OK" style="html=1;verticalAlign=bottom;endArrow=open;endFill=0;dashed=1;fontSize=11;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="975" y="770" as="sourcePoint" />
+            <mxPoint x="805" y="770" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="m20a" value="sendMessage (итог)" style="html=1;verticalAlign=bottom;endArrow=block;endFill=1;fontSize=11;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="635" y="800" as="sourcePoint" />
+            <mxPoint x="450" y="800" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="m20b" value="Bot API" style="html=1;verticalAlign=bottom;endArrow=block;endFill=1;fontSize=11;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="450" y="820" as="sourcePoint" />
+            <mxPoint x="260" y="820" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="m20c" value="обновление чата" style="html=1;verticalAlign=bottom;endArrow=open;endFill=0;dashed=1;fontSize=11;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="260" y="840" as="sourcePoint" />
+            <mxPoint x="90" y="840" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="note1" value="Примечание (текст ВКР): персональные уроки из lesson_handlers проходят похожую цепочку; при срабатывании порога ошибок возможен вызов lesson_generator и ИИ (отдельная диаграмма)." style="shape=note;whiteSpace=wrap;html=1;size=14;fillColor=#fff9e6;strokeColor=#d6b656;align=left;fontSize=10;" vertex="1" parent="1">
+          <mxGeometry x="20" y="870" width="380" height="70" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="seq-miniapp" name="2. Mini App (авторизация и урок)">
+    <mxGraphModel dx="1200" dy="800" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1169" pageHeight="1654" math="0" shadow="0">
+      <root>
+        <mxCell id="p0" />
+        <mxCell id="p1" parent="p0" />
+        <mxCell id="ptitle" value="BeeTeacher — Mini App (Flask, app_simple.py), та же SQLite, что у бота" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=top;whiteSpace=wrap;rounded=0;fontSize=12;fontStyle=2" vertex="1" parent="p1">
+          <mxGeometry x="20" y="10" width="900" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="PA1" value="Учащийся" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;collapsible=0;recursiveResize=0;outlineConnect=0;portConstraint=eastwest;size=40;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="p1">
+          <mxGeometry x="60" y="60" width="100" height="700" as="geometry" />
+        </mxCell>
+        <mxCell id="PA2" value="«:MiniApp»&#xa;(WebView + JS)" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;collapsible=0;recursiveResize=0;outlineConnect=0;portConstraint=eastwest;size=40;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="p1">
+          <mxGeometry x="240" y="60" width="120" height="700" as="geometry" />
+        </mxCell>
+        <mxCell id="PA3" value="«:Flask»&#xa;(app_simple)" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;collapsible=0;recursiveResize=0;outlineConnect=0;portConstraint=eastwest;size=40;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="p1">
+          <mxGeometry x="440" y="60" width="110" height="700" as="geometry" />
+        </mxCell>
+        <mxCell id="PA4" value="«:SQLite»" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;collapsible=0;recursiveResize=0;outlineConnect=0;portConstraint=eastwest;size=40;fillColor=#ffe6cc;strokeColor=#d79b00;" vertex="1" parent="p1">
+          <mxGeometry x="640" y="60" width="100" height="700" as="geometry" />
+        </mxCell>
+        <!-- optional fragment alt for generate lesson AI -->
+        <mxCell id="pfrag" value="opt [ POST /api/lessons/generate ]" style="shape=umlFrame;whiteSpace=wrap;html=1;width=160;height=80;boundedLbl=1;verticalAlign=top;align=left;spacingLeft=4;fillColor=none;dashed=1;strokeColor=#666666;" vertex="1" parent="p1">
+          <mxGeometry x="30" y="420" width="750" height="200" as="geometry" />
+        </mxCell>
+        <mxCell id="pm1" value="открыть Mini App" style="html=1;verticalAlign=bottom;endArrow=block;endFill=1;fontSize=11;" edge="1" parent="p1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="110" y="130" as="sourcePoint" />
+            <mxPoint x="300" y="130" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="pm2" value="POST /api/auth/telegram" style="html=1;verticalAlign=bottom;endArrow=block;endFill=1;fontSize=11;" edge="1" parent="p1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="300" y="160" as="sourcePoint" />
+            <mxPoint x="495" y="160" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="pm3" value="SELECT/INSERT users" style="html=1;verticalAlign=bottom;endArrow=block;endFill=1;fontSize=11;" edge="1" parent="p1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="495" y="185" as="sourcePoint" />
+            <mxPoint x="690" y="185" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="pm4" value="user row" style="html=1;verticalAlign=bottom;endArrow=open;endFill=0;dashed=1;fontSize=11;" edge="1" parent="p1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="690" y="210" as="sourcePoint" />
+            <mxPoint x="495" y="210" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="pm5" value="session + JSON" style="html=1;verticalAlign=bottom;endArrow=open;endFill=0;dashed=1;fontSize=11;" edge="1" parent="p1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="495" y="235" as="sourcePoint" />
+            <mxPoint x="300" y="235" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="pm6" value="GET /api/lessons" style="html=1;verticalAlign=bottom;endArrow=block;endFill=1;fontSize=11;" edge="1" parent="p1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="300" y="275" as="sourcePoint" />
+            <mxPoint x="495" y="275" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="pm7" value="SELECT lessons" style="html=1;verticalAlign=bottom;endArrow=block;endFill=1;fontSize=11;" edge="1" parent="p1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="495" y="300" as="sourcePoint" />
+            <mxPoint x="690" y="300" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="pm8" value="список уроков" style="html=1;verticalAlign=bottom;endArrow=open;endFill=0;dashed=1;fontSize=11;" edge="1" parent="p1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="690" y="325" as="sourcePoint" />
+            <mxPoint x="300" y="325" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="pm9" value="POST /api/lesson/complete" style="html=1;verticalAlign=bottom;endArrow=block;endFill=1;fontSize=11;" edge="1" parent="p1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="300" y="370" as="sourcePoint" />
+            <mxPoint x="495" y="370" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="pm10" value="INSERT results, UPDATE XP, streak" style="html=1;verticalAlign=bottom;endArrow=block;endFill=1;fontSize=11;" edge="1" parent="p1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="495" y="395" as="sourcePoint" />
+            <mxPoint x="690" y="395" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="pm11" value="подтверждение" style="html=1;verticalAlign=bottom;endArrow=open;endFill=0;dashed=1;fontSize=11;" edge="1" parent="p1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="690" y="420" as="sourcePoint" />
+            <mxPoint x="300" y="420" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <!-- Inside opt -->
+        <mxCell id="pm12" value="POST /api/lessons/generate" style="html=1;verticalAlign=bottom;endArrow=block;endFill=1;fontSize=11;" edge="1" parent="p1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="300" y="465" as="sourcePoint" />
+            <mxPoint x="495" y="465" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="pm13" value="lesson_generator.create_lesson_for_user()&#xa;→ INSERT lessons &amp; questions" style="html=1;verticalAlign=bottom;endArrow=block;endFill=1;dashed=0;fontSize=10;fontStyle=2" edge="1" parent="p1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="495" y="500" as="sourcePoint" />
+            <mxPoint x="690" y="500" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="pm14" value="метаданные урока" style="html=1;verticalAlign=bottom;endArrow=open;endFill=0;dashed=1;fontSize=11;" edge="1" parent="p1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="495" y="535" as="sourcePoint" />
+            <mxPoint x="300" y="535" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="pn1" value="Фрагмент opt показывает необязательный сценарий генерации урока; вызов ИИ (Ollama/OpenAI) скрыт внутри слоя Flask." style="shape=note;whiteSpace=wrap;html=1;size=14;fillColor=#fff9e6;strokeColor=#d6b656;align=left;fontSize=9;" vertex="1" parent="p1">
+          <mxGeometry x="800" y="400" width="200" height="100" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="seq-ai-lesson" name="3. Генерация персонального урока (ИИ)">
+    <mxGraphModel dx="1400" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1400" pageHeight="1200" math="0" shadow="0">
+      <root>
+        <mxCell id="g0" />
+        <mxCell id="g1" parent="g0" />
+        <mxCell id="gtitle" value="BeeTeacher — генерация персонального урока по словарю пользователя&#xa;Файлы: lesson_handlers.py → lesson_generator.py → repositories.py/models.py" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=top;whiteSpace=wrap;rounded=0;fontSize=12;fontStyle=2" vertex="1" parent="g1">
+          <mxGeometry x="20" y="10" width="1180" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="GL1" value="Учащийся" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;collapsible=0;recursiveResize=0;outlineConnect=0;portConstraint=eastwest;size=40;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="g1">
+          <mxGeometry x="40" y="70" width="100" height="830" as="geometry" />
+        </mxCell>
+        <mxCell id="GL2" value="«Telegram»&#xa;Bot API" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;collapsible=0;recursiveResize=0;outlineConnect=0;portConstraint=eastwest;size=40;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="g1">
+          <mxGeometry x="190" y="70" width="110" height="830" as="geometry" />
+        </mxCell>
+        <mxCell id="GL3" value="«:BeeTeacherBot»&#xa;Dispatcher" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;collapsible=0;recursiveResize=0;outlineConnect=0;portConstraint=eastwest;size=40;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="g1">
+          <mxGeometry x="350" y="70" width="130" height="830" as="geometry" />
+        </mxCell>
+        <mxCell id="GL4" value="«:LessonHandlers»&#xa;lesson_handlers.py" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;collapsible=0;recursiveResize=0;outlineConnect=0;portConstraint=eastwest;size=40;fillColor=#e1d5e7;strokeColor=#9673a6;" vertex="1" parent="g1">
+          <mxGeometry x="540" y="70" width="140" height="830" as="geometry" />
+        </mxCell>
+        <mxCell id="GL5" value="«:LessonGenerator»&#xa;lesson_generator.py" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;collapsible=0;recursiveResize=0;outlineConnect=0;portConstraint=eastwest;size=40;fillColor=#f8cecc;strokeColor=#b85450;" vertex="1" parent="g1">
+          <mxGeometry x="740" y="70" width="150" height="830" as="geometry" />
+        </mxCell>
+        <mxCell id="GL6" value="«external»&#xa;OpenAI API" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;collapsible=0;recursiveResize=0;outlineConnect=0;portConstraint=eastwest;size=40;fillColor=#e6d0de;strokeColor=#996185;" vertex="1" parent="g1">
+          <mxGeometry x="955" y="70" width="120" height="830" as="geometry" />
+        </mxCell>
+        <mxCell id="GL7" value="«:Repositories»&#xa;SQLAlchemy" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;collapsible=0;recursiveResize=0;outlineConnect=0;portConstraint=eastwest;size=40;fillColor=#f5f5f5;strokeColor=#666666;" vertex="1" parent="g1">
+          <mxGeometry x="1130" y="70" width="130" height="830" as="geometry" />
+        </mxCell>
+        <mxCell id="GL8" value="«:SQLite»&#xa;bot_database.db" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;collapsible=0;recursiveResize=0;outlineConnect=0;portConstraint=eastwest;size=40;fillColor=#ffe6cc;strokeColor=#d79b00;" vertex="1" parent="g1">
+          <mxGeometry x="1290" y="70" width="90" height="830" as="geometry" />
+        </mxCell>
+        <mxCell id="gfragAlt" value="alt [OpenAI API key задан] / [ИИ недоступен]" style="shape=umlFrame;whiteSpace=wrap;html=1;width=180;height=90;boundedLbl=1;verticalAlign=top;align=left;spacingLeft=4;fillColor=none;dashed=1;strokeColor=#666666;" vertex="1" parent="g1">
+          <mxGeometry x="715" y="350" width="390" height="190" as="geometry" />
+        </mxCell>
+        <mxCell id="gfragPersist" value="critical [сохранение созданного урока]" style="shape=umlFrame;whiteSpace=wrap;html=1;width=180;height=90;boundedLbl=1;verticalAlign=top;align=left;spacingLeft=4;fillColor=none;dashed=1;strokeColor=#666666;" vertex="1" parent="g1">
+          <mxGeometry x="720" y="570" width="670" height="130" as="geometry" />
+        </mxCell>
+        <mxCell id="ga1" value="" style="points=[];fillColor=#e1d5e7;strokeColor=#9673a6;html=1;" vertex="1" parent="GL4">
+          <mxGeometry x="64" y="135" width="12" height="610" as="geometry" />
+        </mxCell>
+        <mxCell id="ga2" value="" style="points=[];fillColor=#f8cecc;strokeColor=#b85450;html=1;" vertex="1" parent="GL5">
+          <mxGeometry x="69" y="255" width="12" height="450" as="geometry" />
+        </mxCell>
+        <mxCell id="ga3" value="" style="points=[];fillColor=#cccccc;strokeColor=#666666;html=1;" vertex="1" parent="GL7">
+          <mxGeometry x="59" y="205" width="12" height="85" as="geometry" />
+        </mxCell>
+        <mxCell id="ga4" value="" style="points=[];fillColor=#cccccc;strokeColor=#666666;html=1;" vertex="1" parent="GL7">
+          <mxGeometry x="59" y="610" width="12" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="gm01" value="/generate_lesson" style="html=1;verticalAlign=bottom;endArrow=block;endFill=1;fontSize=11;" edge="1" parent="g1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="90" y="140" as="sourcePoint" />
+            <mxPoint x="245" y="140" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="gm02" value="deliverUpdate()" style="html=1;verticalAlign=bottom;endArrow=block;endFill=1;fontSize=11;" edge="1" parent="g1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="245" y="165" as="sourcePoint" />
+            <mxPoint x="415" y="165" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="gm03" value="route command" style="html=1;verticalAlign=bottom;endArrow=block;endFill=1;fontSize=11;" edge="1" parent="g1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="415" y="190" as="sourcePoint" />
+            <mxPoint x="610" y="190" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="gm04" value="get_user_words_for_lesson(user_id)" style="html=1;verticalAlign=bottom;endArrow=block;endFill=1;fontSize=11;" edge="1" parent="g1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="610" y="215" as="sourcePoint" />
+            <mxPoint x="1195" y="215" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="gm05" value="SELECT vocabulary / progress" style="html=1;verticalAlign=bottom;endArrow=block;endFill=1;fontSize=11;" edge="1" parent="g1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1195" y="240" as="sourcePoint" />
+            <mxPoint x="1335" y="240" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="gm06" value="слова пользователя" style="html=1;verticalAlign=bottom;endArrow=open;endFill=0;dashed=1;fontSize=11;" edge="1" parent="g1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1335" y="265" as="sourcePoint" />
+            <mxPoint x="610" y="265" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="gm07" value="create_lesson_for_user(user, words)" style="html=1;verticalAlign=bottom;endArrow=block;endFill=1;fontSize=11;" edge="1" parent="g1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="610" y="310" as="sourcePoint" />
+            <mxPoint x="815" y="310" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="gm08" value="chat.completions.create(prompt)" style="html=1;verticalAlign=bottom;endArrow=block;endFill=1;fontSize=11;" edge="1" parent="g1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="815" y="390" as="sourcePoint" />
+            <mxPoint x="1015" y="390" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="gm09" value="структура урока + вопросы" style="html=1;verticalAlign=bottom;endArrow=open;endFill=0;dashed=1;fontSize=11;" edge="1" parent="g1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1015" y="425" as="sourcePoint" />
+            <mxPoint x="815" y="425" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="gm10" value="fallback: шаблонный урок без внешнего API" style="html=1;verticalAlign=bottom;endArrow=block;endFill=1;dashed=1;fontSize=11;" edge="1" parent="g1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="815" y="495" as="sourcePoint" />
+            <mxPoint x="815" y="495" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="gm11" value="save lesson + questions" style="html=1;verticalAlign=bottom;endArrow=block;endFill=1;fontSize=11;" edge="1" parent="g1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="815" y="610" as="sourcePoint" />
+            <mxPoint x="1195" y="610" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="gm12" value="INSERT lessons, questions" style="html=1;verticalAlign=bottom;endArrow=block;endFill=1;fontSize=11;" edge="1" parent="g1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1195" y="635" as="sourcePoint" />
+            <mxPoint x="1335" y="635" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="gm13" value="lesson_id" style="html=1;verticalAlign=bottom;endArrow=open;endFill=0;dashed=1;fontSize=11;" edge="1" parent="g1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1335" y="665" as="sourcePoint" />
+            <mxPoint x="815" y="665" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="gm14" value="кнопки: изучить / пройти тест" style="html=1;verticalAlign=bottom;endArrow=open;endFill=0;dashed=1;fontSize=11;" edge="1" parent="g1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="815" y="720" as="sourcePoint" />
+            <mxPoint x="610" y="720" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="gm15" value="sendMessage()" style="html=1;verticalAlign=bottom;endArrow=block;endFill=1;fontSize=11;" edge="1" parent="g1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="610" y="755" as="sourcePoint" />
+            <mxPoint x="415" y="755" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="gm16" value="Bot API → сообщение пользователю" style="html=1;verticalAlign=bottom;endArrow=block;endFill=1;fontSize=11;" edge="1" parent="g1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="415" y="785" as="sourcePoint" />
+            <mxPoint x="90" y="785" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="gnote" value="Ollama используется в других сценариях практики/чата через ai_client.py; в персональном уроке основной внешний путь — OpenAI при заданном ключе." style="shape=note;whiteSpace=wrap;html=1;size=14;fillColor=#fff9e6;strokeColor=#d6b656;align=left;fontSize=10;" vertex="1" parent="g1">
+          <mxGeometry x="20" y="840" width="430" height="70" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

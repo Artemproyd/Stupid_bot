@@ -1,0 +1,37 @@
+services:
+  # ==================== WEB APP ====================
+  webapp:
+    build: ./webapp
+    container_name: beeteacher-webapp
+    restart: unless-stopped
+    ports:
+      - "5000:5000"
+    volumes:
+      - db-data:/app/data
+    environment:
+      - PYTHONUNBUFFERED=1
+      - DB_PATH=/app/data/bot_database.db
+    networks:
+      - beeteacher-network
+
+  # ==================== TELEGRAM BOT ====================
+  bot:
+    build: .
+    container_name: beeteacher-bot
+    restart: unless-stopped
+    volumes:
+      - db-data:/app/data
+    environment:
+      - PYTHONUNBUFFERED=1
+      - DB_PATH=/app/data/bot_database.db
+    depends_on:
+      - webapp
+    networks:
+      - beeteacher-network
+
+networks:
+  beeteacher-network:
+    driver: bridge
+
+volumes:
+  db-data:
