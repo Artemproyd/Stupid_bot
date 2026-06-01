@@ -1,14 +1,20 @@
-# API ключи и секреты
+# =========================
+# Secrets
+# =========================
+.env
 openai_key.txt
 *.key
-.env
 
-# База данных
+# =========================
+# Database
+# =========================
 *.db
 *.sqlite
 *.sqlite3
 
+# =========================
 # Python
+# =========================
 __pycache__/
 *.py[cod]
 *$py.class
@@ -30,28 +36,73 @@ wheels/
 .installed.cfg
 *.egg
 
-# Виртуальные окружения
+# =========================
+# Virtual environments
+# =========================
 venv/
 env/
 ENV/
 .venv/
 .deps/
 pip.pyz
-cloudflared
 
-# IDE
+# =========================
+# IDE / OS
+# =========================
 .vscode/
 .idea/
 *.swp
 *.swo
 *~
-
-# Логи
-*.log
-logs/
-
-# Временные файлы
 *.tmp
 *.temp
 .DS_Store
-Thumbs.db 
+Thumbs.db
+.beeteacher.run.lock
+
+# =========================
+# Logs
+# =========================
+*.log
+logs/
+
+# =========================
+# Binaries
+# =========================
+cloudflared
+cloudflared.exe
+*.exe
+
+# =========================
+# Diagrams (local only)
+# =========================
+diagrams/
+*.drawio
+*.mmd
+
+# =========================
+# Thesis / diploma / drafts
+# =========================
+*.docx
+*_BACKUP.*
+*_читабельно.txt
+Пояснения_*
+diplom_*.txt
+888
+111.txt
+ЗАПУСК.txt
+
+# =========================
+# Images / PDFs
+# =========================
+*.png
+*.jpg
+*.jpeg
+*.gif
+*.pdf
+
+# =========================
+# Presentation / defense drafts
+# =========================
+defense_*.md
+defense_*.html

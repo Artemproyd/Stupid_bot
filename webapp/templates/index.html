@@ -778,6 +778,13 @@
 
         <!-- Уроки -->
         <section class="section" id="lessons">
+            <div class="card">
+                <div class="card-title">🎭 Игра с ИИ</div>
+                <div id="aiGameMessages" class="lesson-content">Нажмите старт: Mini App запустит такой же ситуационный диалог, как в боте.</div>
+                <input type="text" class="chat-input" id="aiGameInput" placeholder="Например: I would like a coffee, please" maxlength="500">
+                <button class="btn btn-secondary" style="margin-top: 10px;" onclick="startAiDialogue()">🔄 Новый диалог</button>
+                <button class="btn btn-primary" style="margin-top: 10px;" onclick="sendAiDialogueReply()">Ответить</button>
+            </div>
             <div id="lessonsList"></div>
             
             <!-- Просмотр урока -->
@@ -823,6 +830,15 @@
             <div class="card">
                 <div class="card-title">📖 Персональный словарь</div>
                 <div id="dictionaryStats" class="tip-card">Загрузка словаря...</div>
+                <input type="text" class="chat-input" id="newWordInput" placeholder="Новое слово на английском" maxlength="100" style="margin-bottom: 8px;">
+                <input type="text" class="chat-input" id="newWordTranslationInput" placeholder="Перевод (можно пустым)" maxlength="200" style="margin-bottom: 8px;">
+                <button class="btn btn-secondary" style="margin-bottom: 12px;" onclick="addDictionaryWord()">
+                    ➕ Добавить слово
+                </button>
+                <textarea class="chat-input" id="dictionaryTextInput" placeholder="Или вставьте большой английский текст, чтобы выделить много слов" maxlength="20000" style="min-height: 110px; resize: vertical; margin-bottom: 8px;"></textarea>
+                <button class="btn btn-secondary" style="margin-bottom: 12px;" onclick="analyzeDictionaryText()">
+                    🔎 Вытащить слова из текста
+                </button>
                 <button class="btn btn-primary" style="margin-bottom: 12px;" onclick="generateLessonFromDictionary()">
                     🎓 Сгенерировать урок по словарю
                 </button>
@@ -831,7 +847,7 @@
             
             <div class="card">
                 <div class="card-title">💡 Как пополнить словарь</div>
-                <div class="tip-card">Откройте бота и перейдите: 📖 Словарь → 📤 Загрузить текст. Mini App сразу покажет найденные слова.</div>
+                <div class="tip-card">Добавьте отдельное слово или вставьте большой английский текст прямо здесь. Бот тоже умеет: 📖 Словарь → 📤 Загрузить текст.</div>
             </div>
         </section>
 
@@ -1032,6 +1048,7 @@
         let currentLesson = null;
         let currentQuestions = [];
         let progressChart = null;
+        let aiDialogueState = null;
 
         // ==================== НАВИГАЦИЯ ====================
 
@@ -1051,6 +1068,7 @@
                 
                 if (section === 'chat') initChat();
                 if (section === 'dictionary') loadDictionary();
+                if (section === 'lessons' && !aiDialogueState) startAiDialogue();
             });
         });
 
@@ -1060,7 +1078,8 @@
             await ensureDebugOrTelegramUser();
             await authUser();
             updateUserUI();
-            await Promise.all([ loadStats(), loadLessons(), loadDictionary(), initCharts() ]);
+            await loadStats();
+            await Promise.all([ loadLessons(), loadDictionary(), initCharts() ]);
             loadRecommendations().catch(function (e) { console.log('Recommendations:', e); });
         }
 
@@ -1138,7 +1157,8 @@
         async function loadLessons() {
             try {
                 const response = await fetch(
-                    '/api/lessons?telegram_id=' + encodeURIComponent(currentUser.id),
+                    '/api/lessons?telegram_id=' + encodeURIComponent(currentUser.id)
+                        + '&level=' + encodeURIComponent(currentUser.level || 'A1'),
                     { credentials: 'same-origin' }
                 );
                 const data = await response.json();
@@ -1157,8 +1177,12 @@
 
             const levelClasses = {'A1': 'a1', 'A2': 'a2', 'B1': 'b1', 'B2': 'b2', 'C1': 'c1',
                                   '1': 'a1', '2': 'a2', '3': 'b1', '4': 'b2', '5': 'c1'};
+            const visibleLevels = getVisibleLevels(currentUser.level || 'A1');
+            let shownCount = 0;
 
             for (const [levelKey, levelData] of Object.entries(levels)) {
+                const normalizedLevel = normalizeLevelKey(levelKey);
+                if (!visibleLevels.includes(normalizedLevel)) continue;
                 const section = document.createElement('div');
                 section.className = 'level-section';
                 
@@ -1172,6 +1196,7 @@
                 `;
                 
                 levelData.lessons.forEach(lesson => {
+                    shownCount++;
                     const card = document.createElement('div');
                     card.className = 'lesson-card';
                     card.onclick = () => openLesson(lesson.id);
@@ -1188,6 +1213,22 @@
                 
                 container.appendChild(section);
             }
+            if (!shownCount) {
+                container.innerHTML = '<div class="tip-card">Пока нет уроков для доступных уровней.</div>';
+            }
+        }
+
+        function normalizeLevelKey(level) {
+            const map = {'1': 'A1', '2': 'A2', '3': 'B1', '4': 'B2', '5': 'C1'};
+            const value = String(level || 'A1').trim().toUpperCase();
+            return map[value] || (['A1', 'A2', 'B1', 'B2', 'C1'].includes(value) ? value : 'A1');
+        }
+
+        function getVisibleLevels(level) {
+            const order = ['A1', 'A2', 'B1', 'B2', 'C1'];
+            const current = normalizeLevelKey(level);
+            const idx = Math.max(0, order.indexOf(current));
+            return order.slice(0, Math.min(order.length, idx + 2));
         }
 
         async function openLesson(lessonId) {
@@ -1267,6 +1308,92 @@
             document.getElementById('lessonView').classList.remove('active');
             document.getElementById('lessonsList').style.display = 'block';
             stopSpeaking();
+        }
+
+        async function startAiDialogue() {
+            const box = document.getElementById('aiGameMessages');
+            box.innerHTML = '<em>Запускаю диалог...</em>';
+            try {
+                const response = await fetch('/api/ai/dialogue/start', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    credentials: 'same-origin',
+                    body: JSON.stringify({ telegram_id: currentUser.id })
+                });
+                const data = await response.json();
+                if (!data.success) {
+                    alert(data.error || 'Не удалось начать диалог');
+                    return;
+                }
+                aiDialogueState = {
+                    scenario: data.scenario,
+                    role: data.role,
+                    step: data.step,
+                    last_prompt: data.prompt,
+                    history: data.history || []
+                };
+                box.innerHTML = '<strong>Ситуация:</strong> ' + escapeHtml(data.title)
+                    + '<br>' + escapeHtml(data.intro)
+                    + '<br><br><strong>' + escapeHtml(data.role) + ':</strong> '
+                    + escapeHtml(data.prompt);
+            } catch (e) {
+                console.error('AI dialogue start error:', e);
+                alert('Ошибка запуска диалога');
+            }
+        }
+
+        async function sendAiDialogueReply() {
+            const input = document.getElementById('aiGameInput');
+            const box = document.getElementById('aiGameMessages');
+            const text = input.value.trim();
+            if (!aiDialogueState) {
+                await startAiDialogue();
+            }
+            if (!text) {
+                alert('Напишите реплику на английском');
+                return;
+            }
+            if (tg.HapticFeedback) tg.HapticFeedback.impactOccurred('medium');
+            box.innerHTML += '<br><br><strong>Вы:</strong> ' + escapeHtml(text) + '<br><em>ИИ думает...</em>';
+            input.value = '';
+
+            try {
+                const response = await fetch('/api/ai/dialogue/message', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    credentials: 'same-origin',
+                    body: JSON.stringify({
+                        telegram_id: currentUser.id,
+                        message: text,
+                        scenario: aiDialogueState.scenario,
+                        step: aiDialogueState.step,
+                        last_prompt: aiDialogueState.last_prompt,
+                        history: aiDialogueState.history
+                    })
+                });
+                const data = await response.json();
+                if (!data.success) {
+                    alert(data.error || 'ИИ сейчас недоступен');
+                    return;
+                }
+                if (!data.accepted) {
+                    box.innerHTML += '<br><strong>Подсказка:</strong> ' + escapeHtml(data.feedback || '');
+                    return;
+                }
+                aiDialogueState.history = data.history || aiDialogueState.history;
+                if (data.finished) {
+                    box.innerHTML += '<br><br><strong>Разбор:</strong><br>' + escapeHtml(data.feedback || '').replace(/\n/g, '<br>');
+                    aiDialogueState = null;
+                    return;
+                }
+                aiDialogueState.step = data.step;
+                aiDialogueState.last_prompt = data.prompt;
+                box.innerHTML += '<br><strong>' + escapeHtml(data.role || aiDialogueState.role) + ':</strong> ' + escapeHtml(data.prompt || '');
+                box.scrollTop = box.scrollHeight;
+            } catch (e) {
+                console.error('AI practice error:', e);
+                alert('Ошибка игры с ИИ');
+            }
         }
 
         function checkAnswers() {
@@ -1428,11 +1555,13 @@
                     const stars = '★'.repeat(Math.min(5, Math.ceil(difficulty / 2)));
                     const status = word.learned ? 'изучено' : 'учить';
                     const translation = word.translation ? `<div class="word-meta">${escapeHtml(word.translation)}</div>` : '';
+                    const definition = word.definition ? `<div class="word-meta">${escapeHtml(word.definition)}</div>` : '';
                     return `
                         <div class="word-card">
                             <div class="word-main">
                                 <div class="word-title">${escapeHtml(word.word)}</div>
                                 ${translation}
+                                ${definition}
                                 <div class="word-meta">Сложность: ${stars}</div>
                             </div>
                             <div class="word-badge">${status}</div>
@@ -1441,6 +1570,78 @@
                 }).join('');
             } catch (e) {
                 console.log('Dictionary load error:', e);
+            }
+        }
+
+        async function addDictionaryWord() {
+            const wordInput = document.getElementById('newWordInput');
+            const translationInput = document.getElementById('newWordTranslationInput');
+            const word = wordInput.value.trim();
+            const translation = translationInput.value.trim();
+            if (!word) {
+                alert('Введите слово на английском');
+                return;
+            }
+            if (tg.HapticFeedback) tg.HapticFeedback.impactOccurred('medium');
+
+            try {
+                const response = await fetch('/api/dictionary/add', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    credentials: 'same-origin',
+                    body: JSON.stringify({
+                        telegram_id: currentUser.id,
+                        word: word,
+                        translation: translation
+                    })
+                });
+                const data = await response.json();
+                if (!data.success) {
+                    alert(data.error || 'Не удалось добавить слово');
+                    return;
+                }
+                wordInput.value = '';
+                translationInput.value = '';
+                alert(data.word.duplicate ? 'Это слово уже есть в словаре' : 'Слово добавлено');
+                await loadDictionary();
+                await loadStats();
+            } catch (e) {
+                console.error('Add word error:', e);
+                alert('Ошибка добавления слова');
+            }
+        }
+
+        async function analyzeDictionaryText() {
+            const input = document.getElementById('dictionaryTextInput');
+            const text = input.value.trim();
+            if (text.length < 20) {
+                alert('Вставьте английский текст побольше');
+                return;
+            }
+            if (tg.HapticFeedback) tg.HapticFeedback.impactOccurred('medium');
+
+            try {
+                const response = await fetch('/api/dictionary/analyze', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    credentials: 'same-origin',
+                    body: JSON.stringify({
+                        telegram_id: currentUser.id,
+                        text: text
+                    })
+                });
+                const data = await response.json();
+                if (!data.success) {
+                    alert(data.error || 'Не удалось разобрать текст');
+                    return;
+                }
+                input.value = '';
+                alert(`Найдено слов: ${data.found}. Добавлено: ${data.added}. Обновлено переводов: ${data.updated}.`);
+                await loadDictionary();
+                await loadStats();
+            } catch (e) {
+                console.error('Analyze dictionary text error:', e);
+                alert('Ошибка разбора текста');
             }
         }
 

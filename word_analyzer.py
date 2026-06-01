@@ -108,19 +108,27 @@ class WordComplexityAnalyzer:
             "- difficulty: сложность для ученика (1-10)\n"
             "- frequency: частотность в живом современном английском (1-10)\n"
             "- popularity: very_common/common/uncommon/rare\n"
+            "- translation: короткий перевод на русский\n"
             "- note: краткий комментарий на русском до 70 символов\n"
-            "Верни строго JSON-массив объектов с полями word,difficulty,frequency,popularity,note."
+            "- example_ru: короткий русский пример для тренировки перевода, подходящий уровню\n"
+            "Верни строго JSON-массив объектов с полями "
+            "word,difficulty,frequency,popularity,translation,note,example_ru."
         )
-        raw = ask_ai(prompt, f"Уровень ученика: {user_level}\nСлова: {', '.join(words)}", 0.2)
-        data = self._parse_ai_json(raw or "")
         mapped: Dict[str, Dict] = {}
-        for item in data:
-            if not isinstance(item, dict):
+        # Ollama на слабом VPS часто отдаёт 500 на больших списках, поэтому просим маленькими пачками.
+        for start in range(0, len(words), 8):
+            chunk = words[start:start + 8]
+            raw = ask_ai(prompt, f"Уровень ученика: {user_level}\nСлова: {', '.join(chunk)}", 0.2)
+            data = self._parse_ai_json(raw or "")
+            if not data:
                 continue
-            word = str(item.get("word", "")).lower().strip()
-            if not word:
-                continue
-            mapped[word] = item
+            for item in data:
+                if not isinstance(item, dict):
+                    continue
+                word = str(item.get("word", "")).lower().strip()
+                if not word:
+                    continue
+                mapped[word] = item
         return mapped
     
     def _calculate_length_score(self, word: str) -> int:
@@ -210,11 +218,11 @@ class WordComplexityAnalyzer:
         # Убираем знаки препинания и разбиваем на слова
         words = re.findall(r'\b[a-zA-Z]+\b', text.lower())
         
-        # Фильтруем по длине и убираем дубликаты
-        unique_words = list(set([
-            word for word in words 
+        # Фильтруем по длине и убираем дубликаты, сохраняя порядок появления в тексте.
+        unique_words = list(dict.fromkeys(
+            word for word in words
             if len(word) >= min_length and word.isalpha()
-        ]))
+        ))
         
         return unique_words
     
@@ -257,6 +265,11 @@ class WordComplexityAnalyzer:
             return []
 
         ai_data = self._ai_insights([w["word"] for w in base_words], user_level=user_level)
+        try:
+            from translation_client import translate_words_english_to_russian
+            fallback_translations = translate_words_english_to_russian([w["word"] for w in base_words])
+        except Exception:
+            fallback_translations = {}
         result = []
         for item in base_words:
             word = item["word"]
@@ -275,7 +288,9 @@ class WordComplexityAnalyzer:
                 "frequency": frequency,
                 "score": difficulty + (10 - frequency),
                 "popularity": ai_item.get("popularity", "unknown"),
+                "translation": ai_item.get("translation", "") or fallback_translations.get(word, ""),
                 "ai_note": ai_item.get("note", ""),
+                "example_ru": ai_item.get("example_ru", ""),
             }
             result.append(enriched)
 

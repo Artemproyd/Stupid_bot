@@ -23,8 +23,23 @@ if os.path.isdir(_deps_dir) and _deps_dir not in sys.path:
 from flask import Flask, render_template, request, jsonify, session  # noqa: E402
 from ai_client import ask_ai, ai_client  # noqa: E402
 from config import FLASK_SECRET_KEY  # noqa: E402
-from learning_utils import build_recommendations, sanitize_chat_message  # noqa: E402
+from learning_utils import (  # noqa: E402
+    build_recommendations,
+    DIALOGUE_SCENARIOS,
+    dialogue_feedback,
+    dialogue_prompt,
+    dialogue_scenario,
+    normalize_level,
+    sanitize_chat_message,
+    translate_word,
+    visible_lesson_levels,
+)
 import lesson_generator as lesson_generator_module  # noqa: E402
+from translation_client import (  # noqa: E402
+    translate_english_to_russian,
+    translate_words_english_to_russian,
+)
+from word_analyzer import word_analyzer  # noqa: E402
 
 app = Flask(__name__)
 app.secret_key = FLASK_SECRET_KEY
@@ -45,6 +60,9 @@ def webapp_debug_enabled() -> bool:
 def _mini_app_headers(response):
     """Telegram Mini App открывает сайт во встроенном WebView: убираем типичные блокировки."""
     response.headers.pop("X-Frame-Options", None)
+    if request.path == "/" or request.path.startswith("/api/"):
+        response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+        response.headers["Pragma"] = "no-cache"
     # fetch() с тем же origin, что и страница — CORS не нужен; на всякий случай для отладки вне TG:
     if request.path.startswith("/api/"):
         response.headers["Access-Control-Allow-Origin"] = "*"
@@ -94,6 +112,93 @@ def build_lesson_audio_text(content):
     text = re.sub(r"\([^)]*\)", " ", text)
     text = re.sub(r"\s+", " ", text.replace("\n", ". ")).strip()
     return text
+
+
+def get_user_level(cursor, telegram_id):
+    if not telegram_id:
+        return "A1"
+    cursor.execute('SELECT level FROM users WHERE telegram_id = ?', (telegram_id,))
+    row = cursor.fetchone()
+    return normalize_level(row['level'] if row else "A1")
+
+
+def smart_translate_word(word):
+    """Перевод для ручного добавления: локальный словарь, Google, затем AI."""
+    fallback = translate_word(word)
+    if fallback and fallback != "перевод уточните в словаре":
+        return fallback
+
+    translated = translate_english_to_russian(word)
+    if translated:
+        return translated
+
+    if ai_client.is_enabled() and ai_client.is_available():
+        translated = ask_ai(
+            "Переведи английское слово или короткую фразу на русский. "
+            "Ответь только переводом, без пояснений, до 5 слов.",
+            word,
+            0.1,
+        )
+        if translated:
+            cleaned = re.sub(r"[\r\n]+", " ", translated).strip(" .:;-\"'")
+            if cleaned and len(cleaned) <= 120:
+                return cleaned
+
+    return ""
+
+
+def smart_translate_words(words, level):
+    result = {}
+    missing = []
+    for word in words:
+        local = translate_word(word)
+        if local and local != "перевод уточните в словаре":
+            result[word] = local
+        else:
+            missing.append(word)
+
+    online_translations = translate_words_english_to_russian(missing)
+    for key, value in online_translations.items():
+        result[key] = value
+    missing = [word for word in missing if word not in result]
+
+    if missing and ai_client.is_enabled() and ai_client.is_available():
+        for start in range(0, len(missing), 8):
+            chunk = missing[start:start + 8]
+            raw = ask_ai(
+                "Ты преподаватель английского. Переведи слова на русский. "
+                "Верни строго JSON-объект: английское слово -> короткий русский перевод. Без markdown.",
+                f"Уровень ученика: {level}\nСлова: {', '.join(chunk)}",
+                0.1,
+            )
+            if not raw:
+                continue
+            cleaned = re.sub(r"```json\n?", "", raw, flags=re.IGNORECASE)
+            cleaned = re.sub(r"```\n?", "", cleaned).strip()
+            try:
+                parsed = json.loads(cleaned)
+            except json.JSONDecodeError:
+                continue
+            if isinstance(parsed, dict):
+                for key, value in parsed.items():
+                    key = str(key).strip().lower()
+                    value = str(value).strip()
+                    if key and value:
+                        result[key] = value[:200]
+    return result
+
+
+def smart_word_definition(word, level):
+    if ai_client.is_enabled() and ai_client.is_available():
+        details = ask_ai(
+            "Ты преподаватель английского. Для слова или короткой фразы дай одну строку на русском: "
+            "краткое объяснение и пример русского предложения для тренировки перевода. До 180 символов.",
+            f"Уровень ученика: {level}\nСлово: {word}",
+            0.25,
+        )
+        if details:
+            return re.sub(r"[\r\n]+", " ", details).strip()[:300]
+    return f"Слово добавлено вручную из Mini App: {word}"
 
 
 ensure_webapp_schema()
@@ -202,24 +307,34 @@ def get_lessons():
     conn = get_db()
     cursor = conn.cursor()
 
+    requested_level = request.args.get('level')
+    allowed_levels = visible_lesson_levels(requested_level or "A1")
+    if user_id is not None:
+        user_level = get_user_level(cursor, user_id)
+        allowed_levels = visible_lesson_levels(user_level)
+
+    placeholders = ",".join("?" for _ in allowed_levels)
+
     if user_id is None:
         cursor.execute(
-            '''
+            f'''
             SELECT id, level, name, content, lesson_order
             FROM lessons
-            WHERE created_for_telegram_id IS NULL
+            WHERE created_for_telegram_id IS NULL AND level IN ({placeholders})
             ORDER BY level, lesson_order
-            '''
+            ''',
+            tuple(allowed_levels),
         )
     else:
         cursor.execute(
-            '''
+            f'''
             SELECT id, level, name, content, lesson_order
             FROM lessons
-            WHERE created_for_telegram_id IS NULL OR created_for_telegram_id = ?
+            WHERE (created_for_telegram_id IS NULL OR created_for_telegram_id = ?)
+              AND level IN ({placeholders})
             ORDER BY level, lesson_order
             ''',
-            (user_id,),
+            (user_id, *allowed_levels),
         )
     lessons = cursor.fetchall()
     conn.close()
@@ -242,7 +357,7 @@ def get_lessons():
             'order': lesson['lesson_order']
         })
 
-    return jsonify({'success': True, 'levels': levels})
+    return jsonify({'success': True, 'levels': levels, 'visible_levels': allowed_levels})
 
 
 @app.route('/api/lessons/generate', methods=['POST'])
@@ -315,6 +430,12 @@ def get_lesson(lesson_id):
     if not lesson:
         conn.close()
         return jsonify({'success': False, 'error': 'Урок не найден'})
+
+    if user_id is not None:
+        user_level = get_user_level(cursor, user_id)
+        if normalize_level(lesson['level']) not in visible_lesson_levels(user_level):
+            conn.close()
+            return jsonify({'success': False, 'error': 'Этот уровень пока закрыт'})
 
     # Сначала вопросы к уроку, потом по уровню
     cursor.execute('SELECT * FROM questions WHERE lesson_id = ?', (lesson_id,))
@@ -554,11 +675,11 @@ def get_dictionary():
     conn = get_db()
     cursor = conn.cursor()
     cursor.execute('''
-        SELECT word, translation, difficulty_score, learned, added_date 
+        SELECT word, translation, definition, difficulty_score, learned, added_date
         FROM dictionary_words 
         WHERE telegram_id = ? OR user_id = ?
         ORDER BY learned ASC, difficulty_score DESC, added_date DESC 
-        LIMIT 50
+        LIMIT 200
     ''', (user_id, user_id))
     words = cursor.fetchall()
     conn.close()
@@ -568,10 +689,344 @@ def get_dictionary():
         'words': [{
             'word': w['word'],
             'translation': w['translation'],
+            'definition': w['definition'],
             'difficulty': w['difficulty_score'],
             'learned': bool(w['learned'])
         } for w in words]
     })
+
+
+@app.route('/api/dictionary/add', methods=['POST'])
+def add_dictionary_word():
+    """Добавление слова из Mini App в общий словарь бота."""
+    data = request.json or {}
+    telegram_id = data.get('telegram_id') or session.get('user_id')
+    raw_word = str(data.get('word') or '').strip()
+    raw_translation = str(data.get('translation') or '').strip()
+
+    if not telegram_id:
+        return jsonify({'success': False, 'error': 'Не авторизован'})
+    try:
+        telegram_id = int(telegram_id)
+    except (TypeError, ValueError):
+        return jsonify({'success': False, 'error': 'Некорректный telegram_id'})
+
+    word = re.sub(r"[^a-zA-Z' -]", "", raw_word).strip().lower()
+    word = re.sub(r"\s+", " ", word)
+    if not word or len(word) > 100:
+        return jsonify({'success': False, 'error': 'Введите английское слово или короткую фразу'})
+
+    conn = get_db()
+    cursor = conn.cursor()
+    level = get_user_level(cursor, telegram_id)
+    translation = raw_translation[:200] if raw_translation else smart_translate_word(word)
+    cursor.execute(
+        '''
+        SELECT id, word, translation, learned
+        FROM dictionary_words
+        WHERE (telegram_id = ? OR user_id = ?) AND lower(word) = lower(?)
+        ''',
+        (telegram_id, telegram_id, word),
+    )
+    existing = cursor.fetchone()
+    if existing:
+        bad_translation = (
+            not existing['translation']
+            or str(existing['translation']).strip() == ""
+            or existing['translation'] == "перевод уточните в словаре"
+        )
+        if bad_translation and translation:
+            cursor.execute(
+                'UPDATE dictionary_words SET translation = ?, definition = ? WHERE id = ?',
+                (translation, smart_word_definition(word, level), existing['id']),
+            )
+            conn.commit()
+        conn.close()
+        return jsonify({
+            'success': True,
+            'word': {
+                'word': existing['word'],
+                'translation': translation if bad_translation and translation else existing['translation'],
+                'learned': bool(existing['learned']),
+                'duplicate': True,
+            }
+        })
+
+    cursor.execute(
+        '''
+        INSERT INTO dictionary_words
+            (telegram_id, user_id, word, translation, definition, difficulty_score, frequency_score, added_date, learned, source_file)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
+        ''',
+        (
+            telegram_id,
+            telegram_id,
+            word,
+            translation,
+            smart_word_definition(word, level),
+            3.0,
+            1.0,
+            datetime.now().isoformat(),
+            'mini_app',
+        ),
+    )
+    conn.commit()
+    conn.close()
+
+    return jsonify({
+        'success': True,
+        'word': {
+            'word': word,
+            'translation': translation,
+            'learned': False,
+            'duplicate': False,
+        }
+    })
+
+
+@app.route('/api/dictionary/analyze', methods=['POST'])
+def analyze_dictionary_text():
+    """Разбор большого текста прямо из Mini App."""
+    data = request.json or {}
+    telegram_id = data.get('telegram_id') or session.get('user_id')
+    text = str(data.get('text') or '').strip()
+    if not telegram_id:
+        return jsonify({'success': False, 'error': 'Не авторизован'})
+    try:
+        telegram_id = int(telegram_id)
+    except (TypeError, ValueError):
+        return jsonify({'success': False, 'error': 'Некорректный telegram_id'})
+    if len(text) < 20:
+        return jsonify({'success': False, 'error': 'Вставьте английский текст побольше'})
+
+    conn = get_db()
+    cursor = conn.cursor()
+    level = get_user_level(cursor, telegram_id)
+    analyzed_words = word_analyzer.analyze_text_with_ai(text[:20000], level, 60)
+    if not analyzed_words:
+        conn.close()
+        return jsonify({'success': False, 'error': 'В тексте не найдено подходящих слов'})
+    translation_map = smart_translate_words(
+        [
+            re.sub(r"[^a-zA-Z' -]", "", str(item.get('word') or '')).strip().lower()
+            for item in analyzed_words
+            if str(item.get('word') or '').strip()
+        ],
+        level,
+    )
+
+    added = 0
+    updated = 0
+    saved_words = []
+    for item in analyzed_words:
+        word = re.sub(r"[^a-zA-Z' -]", "", str(item.get('word') or '')).strip().lower()
+        if not word:
+            continue
+        translation = str(item.get('translation') or '').strip()
+        if not translation or translation == "перевод уточните в словаре":
+            translation = translation_map.get(word, "")
+        definition_parts = [
+            str(item.get('ai_note') or '').strip(),
+            f"Пример для перевода: {str(item.get('example_ru') or '').strip()}" if item.get('example_ru') else "",
+        ]
+        definition = " ".join(part for part in definition_parts if part).strip()[:1000]
+        if not definition:
+            definition = f"Слово найдено в тексте. Попробуйте составить с ним 2 предложения."
+
+        cursor.execute(
+            '''
+            SELECT id, translation, definition
+            FROM dictionary_words
+            WHERE (telegram_id = ? OR user_id = ?) AND lower(word) = lower(?)
+            ''',
+            (telegram_id, telegram_id, word),
+        )
+        existing = cursor.fetchone()
+        if existing:
+            if (not existing['translation'] or existing['translation'] == "перевод уточните в словаре") and translation:
+                cursor.execute(
+                    'UPDATE dictionary_words SET translation = ?, definition = ? WHERE id = ?',
+                    (translation, definition, existing['id']),
+                )
+                updated += 1
+            continue
+
+        cursor.execute(
+            '''
+            INSERT INTO dictionary_words
+                (telegram_id, user_id, word, translation, definition, difficulty_score, frequency_score, added_date, learned, source_file)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
+            ''',
+            (
+                telegram_id,
+                telegram_id,
+                word,
+                translation,
+                definition,
+                item.get('difficulty', 3),
+                item.get('frequency', 1),
+                datetime.now().isoformat(),
+                'mini_app_text',
+            ),
+        )
+        added += 1
+        saved_words.append({'word': word, 'translation': translation})
+
+    conn.commit()
+    conn.close()
+    return jsonify({
+        'success': True,
+        'found': len(analyzed_words),
+        'added': added,
+        'updated': updated,
+        'words': saved_words[:20],
+    })
+
+
+# ==================== ИГРА С ИИ ====================
+
+@app.route('/api/ai/dialogue/start', methods=['POST'])
+def ai_dialogue_start():
+    data = request.json or {}
+    telegram_id = data.get('telegram_id') or session.get('user_id')
+    if not telegram_id:
+        return jsonify({'success': False, 'error': 'Не авторизован'})
+    scenario_key = sorted(DIALOGUE_SCENARIOS.keys())[datetime.now().second % len(DIALOGUE_SCENARIOS)]
+    scenario = dialogue_scenario(scenario_key)
+    first_prompt = dialogue_prompt(1, scenario_key)
+    return jsonify({
+        'success': True,
+        'scenario': scenario_key,
+        'title': scenario['title'],
+        'role': scenario['role'],
+        'intro': scenario['intro'],
+        'step': 1,
+        'prompt': first_prompt,
+        'history': [],
+    })
+
+
+@app.route('/api/ai/dialogue/message', methods=['POST'])
+def ai_dialogue_message():
+    data = request.json or {}
+    telegram_id = data.get('telegram_id') or session.get('user_id')
+    answer = str(data.get('message') or '').strip()
+    scenario_key = str(data.get('scenario') or 'cafe')
+    step = int(data.get('step') or 1)
+    last_prompt = str(data.get('last_prompt') or '')
+    history = data.get('history') if isinstance(data.get('history'), list) else []
+
+    if not telegram_id:
+        return jsonify({'success': False, 'error': 'Не авторизован'})
+    if not answer:
+        return jsonify({'success': False, 'error': 'Напишите ответ на английском'})
+    if re.search(r"[А-Яа-яЁё]", answer):
+        return jsonify({
+            'success': True,
+            'accepted': False,
+            'feedback': 'Попробуйте ответить на английском. Пример: I would like coffee, please.',
+        })
+
+    accepted, feedback = dialogue_feedback(answer)
+    if not accepted:
+        return jsonify({'success': True, 'accepted': False, 'feedback': feedback})
+
+    scenario = dialogue_scenario(scenario_key)
+    history.append({'step': step, 'waiter': last_prompt, 'student': answer})
+
+    if step >= 4:
+        review = None
+        if ai_client.is_enabled() and ai_client.is_available():
+            review = ask_ai(
+                f"Ты преподаватель английского. Проанализируй ответы ученика в диалоге: {scenario['title']}. "
+                "Дай подробную обратную связь на русском: что хорошо, 3-5 ошибок, исправленные варианты и мини-задание. "
+                "Без таблиц, до 1800 символов.",
+                "История диалога:\n" + "\n".join(
+                    f"{item['step']}) {scenario['role']}: {item['waiter']} | Student: {item['student']}"
+                    for item in history
+                ),
+                0.3,
+            )
+        if not review:
+            review = (
+                "Диалог принят. Добавляйте полные ответы, вежливые конструкции "
+                "Could I..., I would like..., please и больше конкретики. "
+                "Мини-задание: перепишите 2 свои реплики более естественно."
+            )
+        return jsonify({
+            'success': True,
+            'accepted': True,
+            'finished': True,
+            'history': history,
+            'feedback': review,
+        })
+
+    next_prompt = None
+    if ai_client.is_enabled() and ai_client.is_available():
+        next_prompt = ask_ai(
+            f"Ты играешь роль {scenario['role']} в учебном диалоге по ситуации: {scenario['title']}. "
+            "Сгенерируй ТОЛЬКО следующую реплику собеседника на английском, "
+            "одна короткая фраза-вопрос без объяснений, до 120 символов.",
+            f"Шаг: {step}. Предыдущая реплика: {last_prompt}. Ответ ученика: {answer}. Следующий шаг: {step + 1}.",
+            0.5,
+        )
+    next_prompt = re.sub(r"[\r\n]+", " ", (next_prompt or "").strip()) or dialogue_prompt(step + 1, scenario_key)
+    return jsonify({
+        'success': True,
+        'accepted': True,
+        'finished': False,
+        'scenario': scenario_key,
+        'role': scenario['role'],
+        'step': step + 1,
+        'prompt': next_prompt,
+        'history': history,
+    })
+
+@app.route('/api/ai/practice', methods=['POST'])
+def ai_practice():
+    """Короткая разговорная игра с ИИ для Mini App."""
+    data = request.json or {}
+    telegram_id = data.get('telegram_id') or session.get('user_id')
+    user_message = str(data.get('message') or '').strip()
+    history = data.get('history') if isinstance(data.get('history'), list) else []
+
+    if not telegram_id:
+        return jsonify({'success': False, 'error': 'Не авторизован'})
+    if not user_message:
+        return jsonify({'success': False, 'error': 'Напишите реплику на английском'})
+    if len(user_message) > 500:
+        return jsonify({'success': False, 'error': 'Слишком длинная реплика'})
+
+    conn = get_db()
+    cursor = conn.cursor()
+    level = get_user_level(cursor, telegram_id)
+    conn.close()
+
+    compact_history = "\n".join(
+        f"Student: {str(item.get('user', ''))[:160]}\nAI: {str(item.get('ai', ''))[:160]}"
+        for item in history[-4:]
+        if isinstance(item, dict)
+    )
+
+    ai_answer = None
+    if ai_client.is_enabled() and ai_client.is_available():
+        ai_answer = ask_ai(
+            "Ты собеседник и преподаватель английского в Mini App. "
+            "Ответь в формате: сначала короткая реплика собеседника на английском, "
+            "затем строка 'Feedback:' и подробная обратная связь на русском: ошибки, исправленный вариант, "
+            "одно мини-задание. Без таблиц, до 1200 символов.",
+            f"Уровень ученика: {level}\nИстория:\n{compact_history or 'Пока нет'}\nНовая реплика ученика: {user_message}",
+            0.45,
+        )
+
+    if not ai_answer:
+        ai_answer = (
+            "AI: Thanks! Can you add one more detail in English?\n\n"
+            "Feedback: Реплика принята. Проверьте порядок слов, артикли a/an/the и добавьте больше конкретики. "
+            "Исправленный вариант можно начать так: I think... / I would like... / Could you please..."
+        )
+
+    return jsonify({'success': True, 'reply': ai_answer})
 
 
 # ==================== ЧАТ (упрощённый, без WebSocket) ====================

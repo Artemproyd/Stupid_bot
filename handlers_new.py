@@ -28,8 +28,10 @@ from learning_utils import (
     sanitize_chat_message,
     translation_exercises_for_level,
     translate_word,
+    visible_lesson_levels,
     xp_for_score,
 )
+from translation_client import translate_words_english_to_russian
 
 # Импортируем URL из конфига
 try:
@@ -47,6 +49,71 @@ import json
 import ast
 
 router = Router()
+
+
+def word_translation_from_analysis(word_data: dict) -> str:
+    translation = str(word_data.get("translation") or "").strip()
+    if translation and translation != "перевод уточните в словаре":
+        return translation[:200]
+    fallback = translate_word(word_data.get("word", ""))
+    return "" if fallback == "перевод уточните в словаре" else fallback
+
+
+def word_definition_from_analysis(word_data: dict) -> str:
+    parts = []
+    note = str(word_data.get("ai_note") or "").strip()
+    example_ru = str(word_data.get("example_ru") or "").strip()
+    if note:
+        parts.append(note)
+    if example_ru:
+        parts.append(f"Пример для перевода: {example_ru}")
+    if parts:
+        return " ".join(parts)[:1000]
+    return define_word(word_data.get("word", ""), word_data.get("difficulty", 1))
+
+
+def enrich_missing_word_translations(words: list[dict], level: object) -> list[dict]:
+    missing = [
+        str(item.get("word", "")).strip().lower()
+        for item in words
+        if str(item.get("word", "")).strip()
+        and not word_translation_from_analysis(item)
+    ]
+    if not missing:
+        return words
+
+    translations: dict[str, str] = translate_words_english_to_russian(missing)
+    missing = [word for word in missing if word not in translations]
+
+    for start in range(0, len(missing), 8):
+        chunk = missing[start:start + 8]
+        raw = ask_ai(
+            "Ты преподаватель английского. Переведи слова на русский. "
+            "Верни строго JSON-объект, где ключ — английское слово, значение — короткий русский перевод. "
+            "Без markdown и пояснений.",
+            f"Уровень ученика: {normalize_level(level)}\nСлова: {', '.join(chunk)}",
+            0.1,
+        )
+        if not raw:
+            continue
+        cleaned = re.sub(r"```json\n?", "", raw, flags=re.IGNORECASE)
+        cleaned = re.sub(r"```\n?", "", cleaned).strip()
+        try:
+            parsed = json.loads(cleaned)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(parsed, dict):
+            for key, value in parsed.items():
+                cleaned_key = str(key).strip().lower()
+                cleaned_value = str(value).strip()
+                if cleaned_key and cleaned_value:
+                    translations[cleaned_key] = cleaned_value[:200]
+
+    for item in words:
+        word = str(item.get("word", "")).strip().lower()
+        if word in translations:
+            item["translation"] = translations[word]
+    return words
 
 # ==================== СОСТОЯНИЯ ====================
 
@@ -101,18 +168,18 @@ def get_games_keyboard():
     builder.adjust(2, 2, 1)
     return builder.as_markup()
 
-def get_lessons_keyboard(level, lessons):
+def get_lessons_keyboard(lessons):
     """Красивое меню уроков"""
     builder = InlineKeyboardBuilder()
     
     levels_emoji = {"A1": "🟢", "A2": "🔵", "B1": "🟡", "B2": "🟠", "C1": "🔴",
                     1: "🟢", 2: "🔵", 3: "🟡", 4: "🟠", 5: "🔴"}
     
-    for i, lesson in enumerate(lessons):
-        emoji = levels_emoji.get(level, "📚")
+    for lesson in lessons:
+        emoji = levels_emoji.get(normalize_level(lesson.level), "📚")
         builder.button(
-            text=f"{emoji} {lesson.name}", 
-            callback_data=f"lesson_{level}_{i}"
+            text=f"{emoji} {normalize_level(lesson.level)} · {lesson.name}",
+            callback_data=f"lesson_id_{lesson.id}"
         )
     
     builder.button(text="🏠 Главное меню", callback_data="back_main")
@@ -254,26 +321,29 @@ async def show_lessons_menu(event, state: FSMContext = None):
             await message.answer(text, reply_markup=builder.as_markup(), parse_mode="HTML")
         return
     
-    level = user.level
-    # Конвертируем числовой уровень в строку если нужно
-    num_to_str = {1: "A1", 2: "A2", 3: "B1", 4: "B2", 5: "C1"}
-    level_str = num_to_str.get(level, level) if isinstance(level, int) else (level or "A1")
-    
-    lessons = lesson_repo.get_by_level(level_str, telegram_id=user_id)
-    levels_name = {"A1": "A1 Beginner", "A2": "A2 Elementary", "B1": "B1 Intermediate", "B2": "B2 Upper-Int", "C1": "C1 Advanced"}
-    levels_emoji = {"A1": "🟢", "A2": "🔵", "B1": "🟡", "B2": "🟠", "C1": "🔴"}
+    level_str = normalize_level(user.level)
+    allowed_levels = visible_lesson_levels(level_str)
+    lessons = [
+        lesson
+        for lvl in allowed_levels
+        for lesson in lesson_repo.get_by_level(lvl, telegram_id=user_id)
+    ]
     
     passed_lessons = user_repo.get_lessons_passed(user_id)
+    level_labels = ", ".join(f"{LEVEL_EMOJI[lvl]} {lvl}" for lvl in allowed_levels)
     
     text = f"""
-📚 <b>Уроки уровня {levels_emoji.get(level_str, "📚")} {levels_name.get(level_str, "Unknown")}</b>
+📚 <b>Доступные уроки</b>
+
+Ваш уровень: <b>{LEVEL_EMOJI[level_str]} {LEVEL_NAMES[level_str]}</b>
+Показаны уровни: <b>{level_labels}</b>
 
 Пройдено: {len([l for l in lessons if l.id in passed_lessons])}/{len(lessons)}
 
 <i>Выберите урок:</i>
 """
     
-    keyboard = get_lessons_keyboard(level_str, lessons)
+    keyboard = get_lessons_keyboard(lessons)
     
     if is_callback:
         await message.edit_text(text, reply_markup=keyboard, parse_mode="HTML")
@@ -286,20 +356,38 @@ async def back_to_lessons_callback(callback_query: types.CallbackQuery, state: F
 
 @router.callback_query(F.data.startswith("lesson_") & ~F.data.startswith("lesson_test_") & ~F.data.startswith("lesson_audio_") & ~F.data.startswith("lesson_answer_"))
 async def show_lesson_content(callback_query: types.CallbackQuery, state: FSMContext):
-    try:
-        parts = callback_query.data.split("_")
-        level = parts[1]  # Теперь это строка (A1, A2...)
-        lesson_idx = int(parts[2])
-    except (ValueError, IndexError):
-        await callback_query.answer("Ошибка!")
-        return
-    
-    lessons = lesson_repo.get_by_level(level, telegram_id=callback_query.from_user.id)
-    if lesson_idx >= len(lessons):
+    user_id = callback_query.from_user.id
+    lesson = None
+    if callback_query.data.startswith("lesson_id_"):
+        try:
+            lesson_id = int(callback_query.data.split("_", 2)[2])
+        except (ValueError, IndexError):
+            await callback_query.answer("Ошибка!")
+            return
+        lesson = lesson_repo.get_by_id(lesson_id, telegram_id=user_id)
+    else:
+        try:
+            parts = callback_query.data.split("_")
+            level = parts[1]
+            lesson_idx = int(parts[2])
+        except (ValueError, IndexError):
+            await callback_query.answer("Ошибка!")
+            return
+
+        lessons = lesson_repo.get_by_level(level, telegram_id=user_id)
+        if lesson_idx < len(lessons):
+            lesson = lessons[lesson_idx]
+
+    if not lesson:
         await callback_query.answer("Урок не найден")
         return
-    
-    lesson = lessons[lesson_idx]
+
+    user = user_repo.get_by_telegram_id(user_id)
+    if normalize_level(lesson.level) not in visible_lesson_levels(user.level if user else "A1"):
+        await callback_query.answer("Этот уровень пока закрыт")
+        return
+
+    level = normalize_level(lesson.level)
     levels_emoji = {"A1": "🟢", "A2": "🔵", "B1": "🟡", "B2": "🟠", "C1": "🔴"}
     
     text = f"""
@@ -1053,7 +1141,7 @@ async def start_lesson_test(callback_query: types.CallbackQuery, state: FSMConte
         await callback_query.message.edit_text(text, reply_markup=builder.as_markup(), parse_mode="HTML")
         return
     
-    selected_questions = questions[:3]
+    selected_questions = questions[:10]
     
     test_state = {
         "lesson_id": lesson_id,
@@ -1223,8 +1311,10 @@ async def handle_ai_talk_message(message: types.Message, state: FSMContext):
         ai_review = await asyncio.to_thread(
             ask_ai,
             f"Ты преподаватель английского. Проанализируй ответы ученика в диалоге: {scenario['title']}. "
-            "Дай краткий разбор на русском в 4-6 строк: что хорошо, какие 2-4 ошибки/неточности, "
-            "и как лучше переформулировать фразы. Формат без Markdown-таблиц, до 900 символов.",
+            "Дай подробную, но понятную обратную связь на русском: "
+            "1) что получилось хорошо, 2) 3-5 конкретных ошибок или неточностей, "
+            "3) исправленные варианты фраз ученика, 4) мини-задание на закрепление. "
+            "Без Markdown-таблиц, до 1800 символов.",
             "История диалога:\n"
             + "\n".join(
                 [
@@ -1236,7 +1326,9 @@ async def handle_ai_talk_message(message: types.Message, state: FSMContext):
         )
         final_feedback = html.escape(ai_review) if ai_review else (
             "✅ Диалог принят. Старайтесь добавлять вежливые конструкции: "
-            "<b>Could I..., I would like..., please</b>."
+            "<b>Could I..., I would like..., please</b>.\n\n"
+            "Что улучшить: добавляйте полный ответ, называйте предмет/услугу и завершайте просьбу словом <b>please</b>. "
+            "Мини-задание: перепишите 2 свои реплики более вежливо."
         )
         await message.answer(
             f"{final_feedback}\n\n🎉 <b>Диалог завершён!</b>\nВы потренировали ситуацию «{scenario['title']}» и получили XP.",
@@ -1268,8 +1360,40 @@ async def handle_ai_talk_message(message: types.Message, state: FSMContext):
 async def start_translation_exercise(event, state: FSMContext):
     user_id = event.from_user.id
     user = user_repo.get_by_telegram_id(user_id)
-    exercises = translation_exercises_for_level(user.level if user and user.level else "A1")
-    exercise = random.choice(exercises)
+    level = normalize_level(user.level if user and user.level else "A1")
+    exercise = None
+    raw_exercise = await asyncio.to_thread(
+        ask_ai,
+        "Ты преподаватель английского. Создай упражнение на перевод с русского на английский "
+        "под уровень ученика. Текст должен быть 2-3 связных предложения, не одно короткое предложение. "
+        "Верни строго JSON-объект: source, reference, keywords. "
+        "source — русский текст, reference — естественный английский перевод, "
+        "keywords — массив 8-14 ключевых английских слов из reference.",
+        f"Уровень ученика: {level}",
+        0.45,
+    )
+    if raw_exercise:
+        cleaned = re.sub(r"```json\n?", "", raw_exercise, flags=re.IGNORECASE)
+        cleaned = re.sub(r"```\n?", "", cleaned).strip()
+        try:
+            parsed = json.loads(cleaned)
+            if isinstance(parsed, dict) and parsed.get("source") and parsed.get("reference"):
+                keywords = parsed.get("keywords") or []
+                if isinstance(keywords, str):
+                    keywords = re.findall(r"[a-zA-Z']+", keywords.lower())
+                exercise = {
+                    "source": str(parsed["source"])[:1000],
+                    "reference": str(parsed["reference"])[:1000],
+                    "keywords": set(str(item).lower() for item in keywords if str(item).strip()) or set(
+                        re.findall(r"[a-zA-Z']+", str(parsed["reference"]).lower())[:12]
+                    ),
+                    "level": level,
+                }
+        except (json.JSONDecodeError, TypeError, ValueError):
+            exercise = None
+    if not exercise:
+        exercises = translation_exercises_for_level(level)
+        exercise = random.choice(exercises)
     await state.set_state(TestStates.TRANSLATION_EXERCISE)
     await state.update_data(translation_exercise=exercise)
 
@@ -1277,7 +1401,7 @@ async def start_translation_exercise(event, state: FSMContext):
 🔄 <b>Проверка перевода</b>
 
 Переведите на английский:
-<b>{exercise['source']}</b>
+<b>{html.escape(exercise['source'])}</b>
 
 <i>Напишите перевод сообщением. Для выхода: /cancel</i>
 """
@@ -1417,7 +1541,7 @@ async def dictionary_upload_start(callback_query: types.CallbackQuery, state: FS
 • 💬 Или просто текст сообщением
 
 <i>ИИ проанализирует текст и выделит
-самые полезные слова для изучения!</i>
+самые полезные слова для изучения: перевод, сложность и примеры.</i>
 
 Для отмены: /cancel
 """
@@ -1461,13 +1585,14 @@ async def handle_dictionary_input(message: types.Message, state: FSMContext):
         word_analyzer.analyze_text_with_ai,
         text,
         level,
-        15,
+        60,
     )
     
     if not analyzed_words:
         await message.answer("❌ В тексте не найдено подходящих слов")
         await state.clear()
         return
+    analyzed_words = await asyncio.to_thread(enrich_missing_word_translations, analyzed_words, level)
     
     # Добавляем слова
     added = 0
@@ -1475,8 +1600,8 @@ async def handle_dictionary_input(message: types.Message, state: FSMContext):
         dictionary_repo.add_word(
             telegram_id=user_id,
             word=word_data['word'],
-            translation=translate_word(word_data['word']),
-            definition=define_word(word_data['word'], word_data['difficulty']),
+            translation=word_translation_from_analysis(word_data),
+            definition=word_definition_from_analysis(word_data),
             difficulty_score=word_data['difficulty'],
             frequency_score=word_data['frequency'],
             source_file=source
@@ -1494,13 +1619,10 @@ async def handle_dictionary_input(message: types.Message, state: FSMContext):
 🎯 <b>Топ слова для изучения:</b>
 """
     
-    for i, w in enumerate(analyzed_words[:8], 1):
+    for i, w in enumerate(analyzed_words[:20], 1):
         stars = "⭐" * min(w['difficulty'], 5)
-        popularity = w.get("popularity", "—")
-        response += (
-            f"{i}. <b>{w['word']}</b> — {translate_word(w['word'])} {stars} "
-            f"(частотность: {popularity})\n"
-        )
+        translation = word_translation_from_analysis(w) or "перевод добавится после повторения"
+        response += f"{i}. <b>{w['word']}</b> — {translation} {stars}\n"
     
     builder = InlineKeyboardBuilder()
     builder.button(text="🎓 Создать урок", callback_data="generate_lesson")
@@ -1516,7 +1638,7 @@ async def handle_dictionary_input(message: types.Message, state: FSMContext):
 @router.callback_query(F.data == "dict_words")
 async def show_dict_words(callback_query: types.CallbackQuery):
     user_id = callback_query.from_user.id
-    words = dictionary_repo.get_user_words(user_id, limit=15)
+    words = dictionary_repo.get_user_words(user_id, limit=40)
     
     if not words:
         text = """

@@ -42,14 +42,15 @@ BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip() or _read_secret_file("bot_token.t
 # http://host:port и https://host:port.
 TELEGRAM_PROXY_URL = os.getenv("TELEGRAM_PROXY_URL", "").strip() or None
 
-# OpenAI API Key для генерации уроков
+# OpenAI API Key для генерации уроков и резервного AI-клиента
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "YOUR_OPENAI_API_KEY_HERE")
+OPENAI_MODEL = os.getenv("OPENAI_MODEL", "gpt-4o-mini").strip()
 
 # Локальная нейронка через Ollama
 AI_PROVIDER = os.getenv("AI_PROVIDER", "ollama").strip().lower()
 OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://127.0.0.1:11434").strip().rstrip("/")
-OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "qwen2.5:3b").strip()
-AI_TIMEOUT_SECONDS = int(os.getenv("AI_TIMEOUT_SECONDS", "45"))
+OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "qwen2.5:1.5b").strip()
+AI_TIMEOUT_SECONDS = int(os.getenv("AI_TIMEOUT_SECONDS", "120"))
 
 # Путь к базе данных. Если в .env остался пример из .env.example,
 # игнорируем его и используем базу рядом с кодом.

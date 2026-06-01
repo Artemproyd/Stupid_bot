@@ -84,6 +84,14 @@ def level_rank(level: object) -> int:
     return LEVEL_TO_NUM.get(normalize_level(level), 1)
 
 
+def visible_lesson_levels(level: object) -> list[str]:
+    """Уроки доступны: все уровни ниже текущего, текущий и один следующий."""
+    current = normalize_level(level)
+    current_index = LEVELS.index(current)
+    max_index = min(len(LEVELS) - 1, current_index + 1)
+    return LEVELS[: max_index + 1]
+
+
 def estimate_level(correct_weight: int, total_weight: int) -> str:
     if total_weight <= 0:
         return "A1"

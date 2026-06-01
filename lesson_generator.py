@@ -10,6 +10,11 @@ from typing import List, Dict, Optional
 from datetime import datetime
 from ai_client import ask_ai
 from learning_utils import define_word, normalize_level, translate_word
+from translation_client import translate_english_to_russian
+
+
+LESSON_WORD_COUNT = 5
+QUESTIONS_PER_WORD = 2
 
 # OpenAI опциональный - если не установлен, генерация уроков недоступна
 try:
@@ -39,52 +44,54 @@ class LessonGenerator:
         
         # Промпт для генерации урока
         self.lesson_prompt = """
-Создай простой и интересный урок английского языка на основе предоставленных слов.
+Создай простой и интересный урок английского языка на основе ровно 5 слов.
 
-СЛОВА ДЛЯ УРОКА: {words}
+СЛОВА ДЛЯ УРОКА:
+{words}
 УРОВЕНЬ ПОЛЬЗОВАТЕЛЯ: {level_name}
 
 СТРУКТУРА УРОКА:
 📚 **ТЕОРИЯ**
 
-[Объясни слова простым языком с переводом и примерами]
+[Для каждого слова: перевод, короткое объяснение на русском, зачем слово полезно]
 
 🎯 **ПРИМЕРЫ ИСПОЛЬЗОВАНИЯ**
 
-[2-3 простых предложения с переводом]
+[Дай по 1 естественному английскому примеру на каждое слово и русский перевод примера]
 
 🔊 **АУДИО-ПРАКТИКА**
-[Короткий английский текст из 4-6 фраз для прослушивания и повторения вслух]
+[Короткий связный английский текст из 4-6 фраз, где используются слова урока]
 
-🎮 **МИНИ-УПРАЖНЕНИЯ**
-[Сделай 3 простых формата:
-1) вставить пропуск,
-2) выбрать вариант,
-3) собрать фразу из слов]
+🧠 **КАК ТРЕНИРОВАТЬ**
+[Дай 3 понятных задания без вариантов ответа: придумать своё предложение, перевести мини-ситуацию, повторить вслух]
 
-ВАЖНО: Пиши просто и понятно, без лишних эмодзи и сложностей, до 1800 символов.
+ВАЖНО: Не добавляй тестовые вопросы multiple choice в текст урока. Они будут отдельным тестом.
+Примеры должны звучать естественно, не как шаблон "I practice word today".
+Пиши просто и понятно, без таблиц, до 1800 символов.
         """
         
         # Промпт для генерации вопросов
         self.questions_prompt = """
-Создай 5 простых упражнений в формате multiple choice для урока английского языка.
+Создай ровно 10 простых упражнений в формате multiple choice: по 2 вопроса на каждое слово.
 
-СЛОВА ИЗ УРОКА: {words}
+СЛОВА ИЗ УРОКА:
+{words}
 УРОВЕНЬ: {level_name}
 
 ФОРМАТ ОТВЕТА (строго JSON):
 [
-  {
+  {{
     "text": "Короткий вопрос",
     "options": ["вариант1", "вариант2", "вариант3", "вариант4"],
     "correct_answer": "правильный_вариант",
     "weight": 1,
     "exercise_type": "fill_gap|choose|word_order|meaning"
-  }
+  }}
 ]
 
 ТРЕБОВАНИЯ:
-- 5 вопросов
+- 2 вопроса на каждое слово
+- Всего ровно 10 вопросов
 - Простые формулировки
 - 4 варианта ответа
 - Один правильный ответ
@@ -312,8 +319,10 @@ class LessonGenerator:
         if not user_words:
             return None
         
-        # Ограничиваем количество слов для урока
-        lesson_words = user_words[:8]  # Максимум 8 слов на урок
+        # Держим урок фиксированным: 5 слов и 10 вопросов.
+        lesson_words = user_words[:LESSON_WORD_COUNT]
+        if len(lesson_words) < LESSON_WORD_COUNT:
+            return None
         
         user_level = normalize_level(user_level)
         level_names = {
@@ -324,28 +333,31 @@ class LessonGenerator:
             "C1": "Advanced (C1)",
         }
         level_name = level_names.get(user_level, "Beginner (A1)")
+        title_words = ", ".join(lesson_words[:3])
+        words_block = self._words_prompt_block(lesson_words)
 
         if not self.client:
-            lesson_name = f"Персональный словарь {datetime.now().strftime('%d.%m')}"
+            lesson_name = f"Словарь: {title_words} ({datetime.now().strftime('%d.%m')})"
             lesson_content = ask_ai(
                 "Ты преподаватель английского языка. Создай понятный короткий урок на русском "
-                "для Telegram-бота. Структура: теория, слова с переводом, примеры, аудио-практика, мини-упражнения "
-                "(вставить пропуск, выбрать вариант, собрать фразу). "
-                "Без таблиц, без Markdown-таблиц, до 1800 символов.",
-                f"Слова: {', '.join(lesson_words)}\nУровень: {level_name}",
+                "для Telegram-бота. Структура: теория, слова с переводом, естественные примеры, аудио-практика, "
+                "как тренировать слова. Для каждого слова дай перевод и 1 живой пример с русским переводом. "
+                "Не добавляй multiple choice вопросы в текст урока: тест будет отдельно. "
+                "Не используй шаблонные фразы вида 'I practice WORD today'. Без таблиц, до 1800 символов.",
+                f"Слова:\n{words_block}\nУровень: {level_name}",
                 0.5,
             ) or self._create_local_lesson_content(lesson_words, level_name)
             if "АУДИО" not in lesson_content.upper():
                 lesson_content += "\n\n" + self._create_audio_practice(lesson_words)
-            if "МИНИ-УПРАЖНЕНИЯ" not in lesson_content:
-                lesson_content += "\n\n" + self._create_exercise_formats(lesson_words)
             questions = self._generate_questions_via_ai(lesson_words, level_name)
+            questions = self._ensure_question_count(questions, lesson_words)
             lesson_id = self._save_lesson_to_db(
                 name=lesson_name,
                 content=lesson_content,
                 level=user_level,
                 user_id=user_id,
                 questions=questions,
+                seed_words=lesson_words,
             )
             return {
                 "id": lesson_id,
@@ -363,7 +375,7 @@ class LessonGenerator:
                 messages=[
                     {"role": "system", "content": "Ты опытный преподаватель английского языка. Создавай структурированные и понятные уроки."},
                     {"role": "user", "content": self.lesson_prompt.format(
-                        words=", ".join(lesson_words),
+                        words=words_block,
                         level_name=level_name
                     )}
                 ],
@@ -375,14 +387,15 @@ class LessonGenerator:
             
             # Извлекаем название урока из контента
             lesson_name = self._extract_lesson_name(lesson_content)
+            if lesson_name.startswith("Персональный урок"):
+                lesson_name = f"Словарь: {title_words} ({datetime.now().strftime('%d.%m')})"
             
             # Генерируем вопросы
             questions = self._normalize_questions(
                 self._generate_questions(lesson_words, level_name),
                 lesson_words,
             )
-            if "МИНИ-УПРАЖНЕНИЯ" not in lesson_content:
-                lesson_content += "\n\n" + self._create_exercise_formats(lesson_words)
+            questions = self._ensure_question_count(questions, lesson_words)
             if "АУДИО" not in lesson_content.upper():
                 lesson_content += "\n\n" + self._create_audio_practice(lesson_words)
             
@@ -392,7 +405,8 @@ class LessonGenerator:
                 content=lesson_content,
                 level=user_level,
                 user_id=user_id,
-                questions=questions
+                questions=questions,
+                seed_words=lesson_words,
             )
             
             return {
@@ -413,16 +427,17 @@ class LessonGenerator:
         if not self.client:
             return []
         try:
+            words_block = self._words_prompt_block(words)
             questions_response = self.client.chat.completions.create(
                 model="gpt-3.5-turbo",
                 messages=[
                     {"role": "system", "content": "Ты создаешь тестовые вопросы для изучения английского языка. Отвечай только в формате JSON."},
                     {"role": "user", "content": self.questions_prompt.format(
-                        words=", ".join(words),
+                        words=words_block,
                         level_name=level_name
                     )}
                 ],
-                max_tokens=800,
+                max_tokens=1200,
                 temperature=0.5
             )
             
@@ -468,19 +483,29 @@ class LessonGenerator:
                     "exercise_type": str(item.get("exercise_type", "choose")),
                 }
             )
-            if len(normalized) >= 5:
+            if len(normalized) >= self._expected_question_count(fallback_words):
                 break
 
-        if normalized:
-            return normalized
+        expected = self._expected_question_count(fallback_words)
+        if len(normalized) >= expected:
+            return normalized[:expected]
         return self._create_local_questions(fallback_words)
 
     def _generate_questions_via_ai(self, words: List[str], level_name: str) -> List[Dict]:
+        try:
+            prompt = self.questions_prompt.format(
+                words=self._words_prompt_block(words),
+                level_name=level_name,
+            )
+        except (KeyError, ValueError) as exc:
+            print(f"❌ Ошибка подготовки вопросов: {exc}")
+            return self._create_local_questions(words)
+
         raw = ask_ai(
             "Ты создаешь короткие упражнения по английскому. Верни только JSON-массив."
-            "Нужно 5 упражнений multiple choice с 4 вариантами ответа. "
+            "Нужно ровно 10 упражнений: по 2 multiple choice с 4 вариантами ответа на каждое из 5 слов. "
             "Форматы: fill_gap, choose, word_order, meaning. Без markdown.",
-            self.questions_prompt.format(words=", ".join(words), level_name=level_name),
+            prompt,
             0.3,
         )
         if not raw:
@@ -491,27 +516,45 @@ class LessonGenerator:
             parsed = json.loads(cleaned)
         except json.JSONDecodeError:
             return self._create_local_questions(words)
-        return self._normalize_questions(parsed if isinstance(parsed, list) else [], words)
+        normalized = self._normalize_questions(parsed if isinstance(parsed, list) else [], words)
+        expected = self._expected_question_count(words)
+        if len(normalized) < expected:
+            return self._create_local_questions(words)
+        return normalized[:expected]
+
+    def _ensure_question_count(self, questions: List[Dict], words: List[str]) -> List[Dict]:
+        expected = self._expected_question_count(words)
+        if len(questions or []) >= expected:
+            return questions[:expected]
+        return self._create_local_questions(words)
+
+    def _expected_question_count(self, words: List[str]) -> int:
+        return max(1, min(LESSON_WORD_COUNT, len(words)) * QUESTIONS_PER_WORD)
+
+    def _words_prompt_block(self, words: List[str]) -> str:
+        rows = []
+        for word in words[:LESSON_WORD_COUNT]:
+            rows.append(f"- {word} — {self._word_translation(word)}")
+        return "\n".join(rows)
 
     def _create_exercise_formats(self, words: List[str]) -> str:
         if not words:
             return ""
         picked = words[:4]
         block = [
-            "🎮 **МИНИ-УПРАЖНЕНИЯ ДЛЯ ЗАПОМИНАНИЯ**",
+            "🧠 **КАК ТРЕНИРОВАТЬ СЛОВА**",
             "",
-            "1) Вставьте слово:",
-            f"   I want to ___ this word today. ({picked[0]})",
+            "1) Напишите своё предложение:",
+            f"   Используйте слово {picked[0]} в ситуации из вашей жизни.",
             "",
-            "2) Выберите перевод:",
-            f"   {picked[1]} = ?",
-            "   a) случай  b) " + translate_word(picked[1]) + "  c) быстро  d) забывать",
+            "2) Переведите мини-ситуацию:",
+            f"   Я хочу использовать слово {picked[1]} в реальном разговоре.",
             "",
-            "3) Соберите фразу:",
-            f"   to / I / want / {picked[2]} / learn",
+            "3) Повторите вслух:",
+            f"   This word helps me explain an idea: {picked[2]}.",
             "",
-            "4) Найдите лишнее:",
-            f"   {picked[3]}, table, orange, city  (какое слово не по теме?)",
+            "4) Контекст:",
+            f"   Придумайте короткий диалог, где человек использует {picked[3]}.",
         ]
         return "\n".join(block)
 
@@ -536,6 +579,13 @@ class LessonGenerator:
             sentences.append(f"Tomorrow I will practice {picked[4]} again.")
         sentences.extend(["", "Задание: нажмите «Прослушать урок», затем повторите текст 2 раза."])
         return "\n".join(sentences)
+
+    def _word_translation(self, word: str) -> str:
+        translation = translate_word(word)
+        if translation and translation != "перевод уточните в словаре":
+            return translation
+        online = translate_english_to_russian(word)
+        return online or f"значение слова {word}"
     
     def _extract_lesson_name(self, content: str) -> str:
         """Извлечение названия урока из контента"""
@@ -556,79 +606,115 @@ class LessonGenerator:
             "Слова для повторения:",
         ]
         for word in words:
-            lines.append(f"• {word} — {translate_word(word)}")
+            lines.append(f"• {word} — {self._word_translation(word)}")
         lines.extend(["", "Примеры:"])
-        for word in words[:4]:
-            lines.append(f"• I want to practice the word '{word}' today.")
+        for word in words[:LESSON_WORD_COUNT]:
+            lines.append(f"• {self._context_sentence(word)}")
         lines.extend(["", self._create_audio_practice(words)])
         lines.extend(["", "Задание: составьте 3 своих предложения с любыми словами из списка."])
         lines.extend(["", self._create_exercise_formats(words)])
         return "\n".join(lines)
 
+    def _context_sentence(self, word: str) -> str:
+        cleaned = str(word or "").strip().lower()
+        examples = {
+            "appointment": "I have an appointment with my teacher at three o'clock. — У меня встреча с преподавателем в три часа.",
+            "available": "This room is available after lunch. — Эта комната свободна после обеда.",
+            "breakfast": "She usually has breakfast with her family before school. — Обычно она завтракает с семьёй перед школой.",
+            "conversation": "We had a short conversation about our plans. — У нас был короткий разговор о планах.",
+            "decision": "She made an important decision yesterday. — Вчера она приняла важное решение.",
+            "dormitory": "The students live in a dormitory near the university. — Студенты живут в общежитии рядом с университетом.",
+            "environment": "A quiet environment helps me study better. — Тихая обстановка помогает мне лучше учиться.",
+            "exercises": "These exercises help students remember new words in context. — Эти упражнения помогают студентам запоминать новые слова в контексте.",
+            "experience": "This experience taught me to be patient. — Этот опыт научил меня терпению.",
+            "family": "My family supports me when I learn something new. — Моя семья поддерживает меня, когда я учусь чему-то новому.",
+            "opportunity": "This course is a good opportunity to improve English. — Этот курс хорошая возможность улучшить английский.",
+            "usually": "I usually review new words in the evening. — Обычно я повторяю новые слова вечером.",
+        }
+        if cleaned in examples:
+            return examples[cleaned]
+
+        if cleaned.endswith("ly"):
+            sentence = f"I {cleaned} review my notes before the lesson."
+        elif cleaned.endswith("ing"):
+            sentence = f"{cleaned.capitalize()} every day helps me build a useful habit."
+        elif cleaned.endswith("s") and len(cleaned) > 4:
+            sentence = f"These {cleaned} help students understand the topic better."
+        else:
+            sentence = f"The word {cleaned} is useful when you talk about daily life."
+        translated = translate_english_to_russian(sentence)
+        return f"{sentence} — {translated or self._word_translation(cleaned)}"
+
     def _create_local_questions(self, words: List[str]) -> List[Dict]:
-        words = words[:8]
+        words = words[:LESSON_WORD_COUNT]
         if not words:
             return []
-        w1 = words[0]
-        w2 = words[1] if len(words) > 1 else words[0]
-        w3 = words[2] if len(words) > 2 else words[0]
-        w4 = words[3] if len(words) > 3 else words[0]
-        w5 = words[4] if len(words) > 4 else words[0]
 
-        questions: List[Dict] = [
-            {
-                "text": "Вставьте слово: I want to ___ this topic today.",
-                "options": [w1, "table", "yellow", "city"],
-                "correct_answer": w1,
-                "weight": 1,
-                "exercise_type": "fill_gap",
-            },
-            {
-                "text": f"Выберите правильный перевод слова '{w2}'.",
-                "options": [translate_word(w2), "случай", "потеря", "вчера"],
-                "correct_answer": translate_word(w2),
-                "weight": 1,
-                "exercise_type": "meaning",
-            },
-            {
-                "text": f"Выберите фразу, где слово '{w3}' использовано корректно.",
-                "options": [
-                    f"I use {w3} in my sentence.",
-                    f"I am {w3} to school yesterday.",
-                    f"{w3} are beautiful quickly.",
-                    f"We {w3}ing the table nowly.",
-                ],
-                "correct_answer": f"I use {w3} in my sentence.",
-                "weight": 2,
-                "exercise_type": "choose",
-            },
-            {
-                "text": f"Соберите правильный порядок слов с '{w4}'.",
-                "options": [
-                    f"I want to learn {w4} today.",
-                    f"learn I {w4} to want today.",
-                    f"today {w4} I to want learn.",
-                    f"I today want learn to {w4}.",
-                ],
-                "correct_answer": f"I want to learn {w4} today.",
-                "weight": 2,
-                "exercise_type": "word_order",
-            },
-            {
-                "text": f"Какое слово ближе по смыслу к '{w5}' в учебном контексте?",
-                "options": [w5, "random", "banana", "winter"],
-                "correct_answer": w5,
-                "weight": 1,
-                "exercise_type": "choose",
-            },
-        ]
-        return questions
+        questions: List[Dict] = []
+        distractor_words = ["table", "city", "yellow", "quickly", "winter", "morning", "family"]
+        distractor_translations = ["случай", "потеря", "вчера", "погода", "ошибка", "магазин"]
+        for word in words:
+            translation = self._word_translation(word)
 
-    def _save_lesson_to_db(self, name: str, content: str, level: str, user_id: int, questions: List[Dict]) -> int:
+            fill_options = [word] + [item for item in distractor_words if item != word][:3]
+            questions.append(
+                {
+                    "text": f"Вставьте слово: I want to practice ___ today.",
+                    "options": fill_options[:4],
+                    "correct_answer": word,
+                    "weight": 1,
+                    "exercise_type": "fill_gap",
+                }
+            )
+            questions.append(
+                {
+                    "text": f"Выберите лучший перевод или смысл слова '{word}'.",
+                    "options": [translation] + [item for item in distractor_translations if item != translation][:3],
+                    "correct_answer": translation,
+                    "weight": 1,
+                    "exercise_type": "meaning",
+                }
+            )
+            if len(questions) >= self._expected_question_count(words):
+                break
+
+        if len(questions) < self._expected_question_count(words):
+            word = words[0]
+            questions.append(
+                {
+                    "text": f"Соберите правильный порядок слов с '{word}'.",
+                    "options": [
+                        f"I want to learn {word} today.",
+                        f"learn I {word} to want today.",
+                        f"today {word} I to want learn.",
+                        f"I today want learn to {word}.",
+                    ],
+                    "correct_answer": f"I want to learn {word} today.",
+                    "weight": 2,
+                    "exercise_type": "word_order",
+                }
+            )
+        return questions[:self._expected_question_count(words)]
+
+    def _save_lesson_to_db(
+        self,
+        name: str,
+        content: str,
+        level: str,
+        user_id: int,
+        questions: List[Dict],
+        seed_words: List[str] | None = None,
+    ) -> int:
         """Сохранение урока в базу данных"""
         if user_id is None:
             raise ValueError("Персональный урок требует telegram_id (created_for_telegram_id)")
         owner_id = int(user_id)
+        source_words = [str(word or "").strip().lower() for word in (seed_words or []) if str(word or "").strip()]
+        if not source_words:
+            source_words = self._words_from_lesson_name_or_content(name, content)
+        expected_questions = self._expected_question_count(source_words) if source_words else LESSON_WORD_COUNT * QUESTIONS_PER_WORD
+        if len(questions or []) < expected_questions:
+            questions = self._create_local_questions(source_words or ["practice", "lesson", "english", "word", "sentence"])
 
         with sqlite3.connect(self.db_path) as conn:
             cursor = conn.cursor()
@@ -666,23 +752,63 @@ class LessonGenerator:
             
             conn.commit()
             return lesson_id
+
+    def _words_from_lesson_name_or_content(self, name: str, content: str) -> List[str]:
+        text = f"{name} {content}"
+        ignored = {"beginner", "elementary", "intermediate", "advanced", "english", "lesson", "today"}
+        result: List[str] = []
+        for word in re.findall(r"\b[a-zA-Z][a-zA-Z'-]{2,}\b", text.lower()):
+            if word in ignored or word in result:
+                continue
+            result.append(word)
+            if len(result) >= 5:
+                break
+        return result
     
-    def get_user_words_for_lesson(self, user_id: int, limit: int = 8) -> List[str]:
-        """Получение слов пользователя для создания урока"""
+    def get_user_words_for_lesson(self, user_id: int, limit: int = LESSON_WORD_COUNT) -> List[str]:
+        """Получение следующей пачки слов пользователя для создания урока."""
         
         with sqlite3.connect(self.db_path) as conn:
             cursor = conn.cursor()
-            
-            # Получаем неизученные слова пользователя
+
+            used_words = self._used_words_in_personal_lessons(cursor, user_id)
             cursor.execute("""
                 SELECT word FROM dictionary_words 
                 WHERE (telegram_id = ? OR user_id = ?) AND learned = 0
                 ORDER BY difficulty_score DESC, added_date ASC
-                LIMIT ?
-            """, (user_id, user_id, limit))
-            
-            words = [row[0] for row in cursor.fetchall()]
-            return words
+            """, (user_id, user_id))
+
+            all_words = []
+            seen = set()
+            for row in cursor.fetchall():
+                word = str(row[0] or "").strip().lower()
+                if not word or word in seen:
+                    continue
+                seen.add(word)
+                all_words.append(word)
+
+            words = [word for word in all_words if word not in used_words][:limit]
+            if words:
+                return words
+
+            # Если все слова уже попадали в уроки, начинаем новый круг.
+            return all_words[:limit]
+
+    def _used_words_in_personal_lessons(self, cursor: sqlite3.Cursor, user_id: int) -> set[str]:
+        cursor.execute(
+            """
+            SELECT name, content
+            FROM lessons
+            WHERE created_for_telegram_id = ?
+            """,
+            (user_id,),
+        )
+        used_words: set[str] = set()
+        for name, content in cursor.fetchall():
+            text = f"{name or ''} {content or ''}".lower()
+            for word in re.findall(r"\b[a-zA-Z][a-zA-Z'-]{2,}\b", text):
+                used_words.add(word)
+        return used_words
     
     def create_lesson_for_user(self, user_id: int) -> Optional[Dict]:
         """Создание персонального урока для пользователя"""

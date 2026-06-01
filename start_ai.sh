@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-MODEL="${1:-${OLLAMA_MODEL:-qwen2.5:3b}}"
+MODEL="${1:-${OLLAMA_MODEL:-qwen2.5:1.5b}}"
 
 if ! command -v ollama >/dev/null 2>&1; then
   echo "Ollama не установлен."

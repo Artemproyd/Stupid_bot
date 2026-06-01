@@ -611,6 +611,23 @@ class DictionaryRepository(BaseRepository):
             ).first()
             
             if existing:
+                bad_translation = (
+                    not existing.translation
+                    or existing.translation.strip() == ""
+                    or existing.translation.strip().lower() == "перевод уточните в словаре"
+                )
+                if translation and bad_translation:
+                    existing.translation = translation
+                if definition and (not existing.definition or "Mini App" in existing.definition):
+                    existing.definition = definition
+                if difficulty_score:
+                    existing.difficulty_score = max(existing.difficulty_score or 1.0, difficulty_score)
+                if frequency_score:
+                    existing.frequency_score = max(existing.frequency_score or 1.0, frequency_score)
+                if source_file and not existing.source_file:
+                    existing.source_file = source_file
+                session.commit()
+                session.refresh(existing)
                 return existing
             
             dictionary_word = DictionaryWord(

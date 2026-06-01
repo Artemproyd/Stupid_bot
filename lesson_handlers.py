@@ -205,7 +205,7 @@ class LessonGenerationHandlers:
                 FROM questions 
                 WHERE lesson_id = ?
                 ORDER BY id
-                LIMIT 5
+                LIMIT 10
             """, (lesson_id,))
             questions = cursor.fetchall()
         

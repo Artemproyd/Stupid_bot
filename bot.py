@@ -5,8 +5,9 @@ from aiogram import Bot, Dispatcher
 from aiogram.client.default import DefaultBotProperties
 from aiogram.client.session.aiohttp import AiohttpSession
 from aiogram.enums import ParseMode
+from aiogram.types import MenuButtonDefault, MenuButtonWebApp, WebAppInfo
 
-from config import BOT_TOKEN, TELEGRAM_PROXY_URL, get_openai_api_key, is_openai_configured
+from config import BOT_TOKEN, TELEGRAM_PROXY_URL, WEBAPP_URL, get_openai_api_key, is_openai_configured
 from ai_client import ai_client
 from models import init_db
 from handlers_new import setup_routers  # Используем новые красивые кнопки
@@ -107,6 +108,20 @@ async def main():
     )
 
     await bot.delete_webhook(drop_pending_updates=False)
+
+    # Кнопка «Меню» (Mini App) внизу чата хранится на стороне Telegram; без обновления
+    # там остаётся старый URL (например от pinggy/ngrok), даже если .env уже исправлен.
+    if WEBAPP_URL:
+        await bot.set_chat_menu_button(
+            menu_button=MenuButtonWebApp(
+                text="Mini App",
+                web_app=WebAppInfo(url=WEBAPP_URL),
+            )
+        )
+        print(f"✅ Кнопка меню Mini App обновлена: {WEBAPP_URL}")
+    else:
+        await bot.set_chat_menu_button(menu_button=MenuButtonDefault())
+        print("ℹ️ WEBAPP_URL не задан — для чата сброшено меню на стандартное (без Mini App URL).")
 
     dp = Dispatcher()
     
